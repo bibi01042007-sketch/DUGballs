@@ -1,0 +1,8 @@
+{
+  "name": "DUGballs tìm trận bóng",
+  "description": "Nền tảng quản lý cộng đồng bóng đá phong trào: tạo trận, ví điện tử tự động, quản lý đội bóng, đội hình chiến thuật và lưu trữ video trận đấu.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

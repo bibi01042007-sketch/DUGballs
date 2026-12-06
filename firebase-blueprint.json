@@ -1,0 +1,1492 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Verified platform administrator registry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "createdAt"]
+    },
+    "AdminSettings": {
+      "title": "AdminSettings",
+      "description": "Platform fee rate, sandbox mode, and refund policy settings",
+      "type": "object",
+      "properties": {
+        "platformFeePercent": { "type": "number" },
+        "teamCreationFee": { "type": "number" },
+        "sandboxModeEnabled": { "type": "boolean" },
+        "refundHoursBeforeMatch": { "type": "number" },
+        "refundTier72hPercent": { "type": "number" },
+        "refundTier48hPercent": { "type": "number" },
+        "refundTier24hPercent": { "type": "number" },
+        "refundTier12hPercent": { "type": "number" },
+        "refundTierUnder12hPercent": { "type": "number" },
+        "replacementRefundPercent": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["platformFeePercent", "sandboxModeEnabled", "refundHoursBeforeMatch", "updatedAt"]
+    },
+    "UserPublicProfile": {
+      "title": "UserPublicProfile",
+      "description": "Public user profile for Player, Team Owner, or Admin without PII",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["PLAYER", "TEAM_OWNER", "ADMIN"] },
+        "ownerStatus": { "type": "string", "enum": ["none", "pending", "approved"] },
+        "age": { "type": "number" },
+        "preferredPosition": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "skillLevel": { "type": "string", "enum": ["Mới chơi", "Phong trào", "Khá", "Bán chuyên"] },
+        "district": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "matchesPlayed": { "type": "number" },
+        "isBanned": { "type": "boolean" },
+        "banReason": { "type": "string", "maxLength": 300 },
+        "walletBalance": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "role",
+        "ownerStatus",
+        "preferredPosition",
+        "skillLevel",
+        "district",
+        "isBanned",
+        "walletBalance",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated owner-only PII (email and phone)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Wallet": {
+      "title": "Wallet",
+      "description": "Backend-only authoritative wallet balances for user/owner",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "availableBalance": { "type": "number" },
+        "pendingBalance": { "type": "number" },
+        "totalEarned": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "availableBalance", "pendingBalance", "totalEarned", "totalSpent", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Immutable backend-written wallet ledger record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["topup", "match_fee", "team_creation_fee", "team_join_fee", "owner_earning", "platform_fee", "refund", "replacement_refund", "cancellation_fee", "withdrawal", "admin_adjustment"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "completed", "refunded", "failed"] },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "orderCode": { "type": "string", "maxLength": 64 },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "adminReason": { "type": "string", "maxLength": 300 },
+        "isSandbox": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "amount", "status", "createdAt"]
+    },
+    "SystemTransaction": {
+      "title": "SystemTransaction",
+      "description": "Platform-wide financial transaction splitting gross fee, platform fee, and owner revenue",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["match_payment", "match_settlement", "team_creation", "team_join", "refund", "replacement_refund", "cancellation_fee", "topup", "withdrawal"] },
+        "grossAmount": { "type": "number" },
+        "pitchRentalFee": { "type": "number" },
+        "teamProfit": { "type": "number" },
+        "platformFeeRate": { "type": "number" },
+        "platformFeeAmount": { "type": "number" },
+        "ownerReceives": { "type": "number" },
+        "netOwnerAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "completed", "refunded", "failed"] },
+        "isSandbox": { "type": "boolean" },
+        "description": { "type": "string", "maxLength": 220 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "grossAmount", "platformFeeAmount", "netOwnerAmount", "status", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Gateway payment record (PayOS VietQR or Sandbox VNPay/MoMo or Wallet)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "teamId": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "gateway": { "type": "string", "enum": ["payos_vietqr", "vnpay_sandbox", "momo_sandbox", "wallet"] },
+        "isSandbox": { "type": "boolean" },
+        "grossAmount": { "type": "number" },
+        "platformFeeRate": { "type": "number" },
+        "platformFeeAmount": { "type": "number" },
+        "netOwnerAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid", "failed", "refunded"] },
+        "externalOrderCode": { "type": "string", "maxLength": 64 },
+        "paymentUrl": { "type": "string", "maxLength": 500 },
+        "qrCode": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "gateway", "isSandbox", "grossAmount", "platformFeeRate", "platformFeeAmount", "netOwnerAmount", "status", "createdAt", "updatedAt"]
+    },
+    "WalletTopUpOrder": {
+      "title": "WalletTopUpOrder",
+      "description": "Server-managed PayOS QR top-up order",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "number" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userEmail": { "type": "string", "maxLength": 160 },
+        "userDisplayName": { "type": "string", "maxLength": 80 },
+        "amount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "CANCELLED", "EXPIRED"] },
+        "gateway": { "type": "string", "enum": ["payos_vietqr", "vnpay_sandbox", "momo_sandbox"] },
+        "isSandbox": { "type": "boolean" },
+        "purpose": { "type": "string", "enum": ["wallet_topup", "match_payment", "shop_payment", "team_join"] },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "paymentId": { "type": "string", "maxLength": 128 },
+        "shopOrderData": { "type": "object" },
+        "paymentLinkId": { "type": "string", "maxLength": 128 },
+        "checkoutUrl": { "type": "string", "maxLength": 500 },
+        "qrCode": { "type": "string", "maxLength": 1000 },
+        "bin": { "type": "string", "maxLength": 32 },
+        "accountNumber": { "type": "string", "maxLength": 64 },
+        "accountName": { "type": "string", "maxLength": 120 },
+        "expiredAt": { "type": "number" },
+        "payosReference": { "type": "string", "maxLength": 128 },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "uid", "amount", "description", "status", "expiredAt", "createdAt", "updatedAt"]
+    },
+    "WalletAdjustmentLog": {
+      "title": "WalletAdjustmentLog",
+      "description": "Admin balance adjustment audit log",
+      "type": "object",
+      "properties": {
+        "targetUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetName": { "type": "string", "maxLength": 80 },
+        "targetEmail": { "type": "string", "maxLength": 160 },
+        "adminUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "delta": { "type": "number" },
+        "balanceBefore": { "type": "number" },
+        "balanceAfter": { "type": "number" },
+        "reason": { "type": "string", "minLength": 3, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["targetUid", "adminUid", "adminEmail", "delta", "balanceBefore", "balanceAfter", "reason", "createdAt"]
+    },
+    "PayOSWebhookEvent": {
+      "title": "PayOSWebhookEvent",
+      "description": "Backend-only PayOS webhook idempotency ledger",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "number" },
+        "reference": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "amount", "processedAt"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Team Owner withdrawal request to receiving bank account (no sensitive login/card data)",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "bankName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "bankAccountNumber": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "accountHolderName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid"] },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "processedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "ownerName", "amount", "bankName", "bankAccountNumber", "accountHolderName", "status", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Football club managed by a Team Owner",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortCode": { "type": "string", "minLength": 2, "maxLength": 6 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 400 },
+        "area": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "stars": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "matchesCount": { "type": "number" },
+        "joinFee": { "type": "number" },
+        "memberCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "cancel_pending", "cancelled"] },
+        "cancelReason": { "type": "string", "maxLength": 400 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "shortCode", "area", "ownerId", "ownerName", "stars", "reviewCount", "isPublic", "createdAt", "updatedAt"]
+    },
+    "TeamCancellationRequest": {
+      "title": "TeamCancellationRequest",
+      "description": "Team Owner request to disband/cancel a football team, requiring reason and Admin approval with no refund",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "shortCode": { "type": "string", "minLength": 2, "maxLength": 6 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "noRefundAcknowledged": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "adminNote": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "shortCode", "ownerId", "ownerName", "reason", "noRefundAcknowledged", "status", "createdAt", "updatedAt"]
+    },
+    "TeamContactInfo": {
+      "title": "TeamContactInfo",
+      "description": "Signed-in accessible team owner contact info isolated from unauthenticated reads",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "contactPhone": { "type": "string", "maxLength": 32 },
+        "contactEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "ownerId", "updatedAt"]
+    },
+    "TeamMember": {
+      "title": "TeamMember",
+      "description": "Member belonging to a football team",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "position": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "skillLevel": { "type": "string", "maxLength": 40 },
+        "role": { "type": "string", "enum": ["owner", "captain", "member"] },
+        "joinedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "teamId", "ownerId", "name", "position", "role", "joinedAt"]
+    },
+    "TeamPhoto": {
+      "title": "TeamPhoto",
+      "description": "Photo posted by a Team Owner or member to the team gallery",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 180000 },
+        "caption": { "type": "string", "maxLength": 240 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "ownerId", "authorUid", "authorName", "imageUrl", "isPublic", "createdAt"]
+    },
+    "TeamChatMessage": {
+      "title": "TeamChatMessage",
+      "description": "Real-time internal team chat message supporting both whole-team group room and private 1-on-1 teammate conversations",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channelType": { "type": "string", "enum": ["group", "direct"] },
+        "participants": { "type": "array", "description": "Empty array for group chat, or exact sorted pair [uidA, uidB] for 1-on-1 teammate chat" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["owner", "captain", "member"] },
+        "senderPosition": { "type": "string", "maxLength": 60 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientName": { "type": "string", "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "ownerId", "channelType", "participants", "senderUid", "senderName", "senderRole", "text", "createdAt"]
+    },
+    "TeamLineupSlot": {
+      "title": "TeamLineupSlot",
+      "description": "2D tactical formation pitch slot arranged by a Team Owner or Captain",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "formation": { "type": "string", "enum": ["5v5", "7v7", "11v11"] },
+        "formationName": { "type": "string", "maxLength": 32 },
+        "roleLabel": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "playerUid": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "jerseyNumber": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "ownerId", "formation", "roleLabel", "x", "y", "playerName", "jerseyNumber", "isPublic", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Public football match created by a Team Owner for recruiting players",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "pitchImageUrl": { "type": "string", "maxLength": 500 },
+        "pitchAddress": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "pitchPhone": { "type": "string", "minLength": 9, "maxLength": 32 },
+        "area": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "matchDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "startTime": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "endTime": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "fieldType": { "type": "string", "enum": ["5v5", "7v7", "11v11"] },
+        "slotsNeeded": { "type": "number" },
+        "slotsFilled": { "type": "number" },
+        "pricePerPlayer": { "type": "number" },
+        "organizationCost": { "type": "number" },
+        "skillLevel": { "type": "string", "enum": ["Mới chơi", "Phong trào", "Khá", "Bán chuyên"] },
+        "ageRange": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "specialRequirements": { "type": "string", "maxLength": 300 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": { "type": "string", "enum": ["open", "full", "completed", "cancelled"] },
+        "allowGuestPlayers": { "type": "boolean" },
+        "pairingStatus": { "type": "string", "enum": ["waiting_opponent", "matched"] },
+        "opponentTeamId": { "type": "string", "maxLength": 128 },
+        "opponentTeamName": { "type": "string", "maxLength": 80 },
+        "opponentOwnerId": { "type": "string", "maxLength": 128 },
+        "opponentOwnerName": { "type": "string", "maxLength": 80 },
+        "matchedAt": { "type": "string", "format": "date-time" },
+        "pitchBookingStatus": { "type": "string", "enum": ["pending_booking", "booked"] },
+        "pitchBookingNote": { "type": "string", "maxLength": 300 },
+        "pitchBookedAt": { "type": "string", "format": "date-time" },
+        "urgent24h": { "type": "boolean" },
+        "urgentActivatedAt": { "type": "string", "format": "date-time" },
+        "urgentNote": { "type": "string", "maxLength": 200 },
+        "urgentAlert6hSent": { "type": "boolean" },
+        "urgentAlert2hSent": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "teamId",
+        "teamName",
+        "ownerId",
+        "ownerName",
+        "pitchAddress",
+        "area",
+        "matchDate",
+        "startTime",
+        "endTime",
+        "fieldType",
+        "slotsNeeded",
+        "slotsFilled",
+        "pricePerPlayer",
+        "organizationCost",
+        "skillLevel",
+        "ageRange",
+        "status",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MatchApplication": {
+      "title": "MatchApplication",
+      "description": "Player request to join a match, reviewed by Team Owner via swipe card queue",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "playerAge": { "type": "number" },
+        "playerPosition": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "playerSkillLevel": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "playerMatchesPlayed": { "type": "number" },
+        "note": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid", "withdrawn", "cancelled", "refunded"] },
+        "paymentStatus": { "type": "string", "enum": ["unpaid", "pending", "paid", "partially_refunded", "refunded", "forfeited"] },
+        "ticketPrice": { "type": "number" },
+        "platformFeeRate": { "type": "number" },
+        "platformFeeAmount": { "type": "number" },
+        "totalPayable": { "type": "number" },
+        "ownerShareAmount": { "type": "number" },
+        "refundStatus": { "type": "string", "enum": ["none", "completed", "waiting_replacement", "replaced_refunded", "no_refund", "disputed"] },
+        "refundPercent": { "type": "number" },
+        "refundAmount": { "type": "number" },
+        "initialRefundAmount": { "type": "number" },
+        "replacementRefundAmount": { "type": "number" },
+        "cancellationFeeAmount": { "type": "number" },
+        "ownerRetainedFeeAmount": { "type": "number" },
+        "hoursBeforeMatchAtWithdraw": { "type": "number" },
+        "withdrawReason": { "type": "string", "maxLength": 240 },
+        "withdrawnAt": { "type": "string", "format": "date-time" },
+        "replacementStatus": { "type": "string", "enum": ["none", "waiting_replacement", "replaced"] },
+        "replacedByApplicationId": { "type": "string", "maxLength": 128 },
+        "replacedByPlayerUid": { "type": "string", "maxLength": 128 },
+        "replacedByPlayerName": { "type": "string", "maxLength": 80 },
+        "replacedAt": { "type": "string", "format": "date-time" },
+        "replacesApplicationId": { "type": "string", "maxLength": 128 },
+        "replacedPlayerName": { "type": "string", "maxLength": 80 },
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "matchId",
+        "matchTitle",
+        "teamId",
+        "teamName",
+        "ownerId",
+        "playerUid",
+        "playerName",
+        "playerPosition",
+        "playerSkillLevel",
+        "status",
+        "paymentStatus",
+        "ticketPrice",
+        "appliedAt",
+        "updatedAt"
+      ]
+    },
+    "TeamReview": {
+      "title": "TeamReview",
+      "description": "Player rating and review for a football team",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "authorUid", "authorName", "rating", "comment", "isPublic", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User-scoped realtime notifications",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "type": { "type": "string", "enum": ["application_approved", "application_rejected", "payment_confirmed", "match_cancelled", "withdrawal_updated", "system"] },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "message", "type", "read", "createdAt", "updatedAt"]
+    },
+    "DisputeReport": {
+      "title": "DisputeReport",
+      "description": "Player or Team Owner report/dispute handled by Admin",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetType": { "type": "string", "enum": ["match", "team", "user"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "minLength": 5, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["open", "resolved", "dismissed"] },
+        "adminResolution": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reporterName", "targetType", "targetId", "targetLabel", "reason", "status", "createdAt", "updatedAt"]
+    },
+    "ShopProduct": {
+      "title": "ShopProduct",
+      "description": "Football gear, second-hand items, cameraman packages, or pitch services listed in the community shop",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Giày đá bóng", "Áo đấu & Quần tất", "Găng tay thủ môn", "Bóng & Phụ kiện", "Đồ cũ", "Dịch vụ quay phim", "Thuê sân"] },
+        "condition": { "type": "string", "enum": ["Mới 100%", "Đã qua sử dụng", "Dịch vụ"] },
+        "price": { "type": "number" },
+        "stock": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "description": { "type": "string", "maxLength": 500 },
+        "area": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "soldCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "condition", "price", "stock", "area", "sellerUid", "sellerName", "isPublic", "createdAt", "updatedAt"]
+    },
+    "ShopOrder": {
+      "title": "ShopOrder",
+      "description": "Backend-processed shop purchase order settled atomically via Wallet or Sandbox",
+      "type": "object",
+      "properties": {
+        "orderCode": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "buyerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "buyerPhone": { "type": "string", "minLength": 6, "maxLength": 32 },
+        "shippingAddress": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sellerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "platformFeeAmount": { "type": "number" },
+        "netSellerAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "shipping", "completed", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderCode", "buyerUid", "buyerName", "buyerPhone", "shippingAddress", "productId", "productTitle", "sellerUid", "sellerName", "quantity", "unitPrice", "totalAmount", "platformFeeAmount", "netSellerAmount", "status", "createdAt"]
+    },
+    "MatchLineupSlot": {
+      "title": "MatchLineupSlot",
+      "description": "2D tactical pitch formation slot assigned by Team Owner and confirmable by assigned player",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "formation": { "type": "string", "enum": ["5v5", "7v7", "11v11"] },
+        "formationName": { "type": "string", "maxLength": 32 },
+        "teamSide": { "type": "string", "enum": ["blue", "red"] },
+        "roleLabel": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "playerUid": { "type": "string", "maxLength": 128 },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "jerseyNumber": { "type": "number" },
+        "confirmed": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "ownerId", "formation", "teamSide", "roleLabel", "x", "y", "playerName", "jerseyNumber", "confirmed", "isPublic", "updatedAt"]
+    },
+    "PlayerCombineStats": {
+      "title": "PlayerCombineStats",
+      "description": "Verified player card metrics entered strictly by authorized Measurers (Team Owners / Admins)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "overall": { "type": "number" },
+        "pace": { "type": "number" },
+        "shooting": { "type": "number" },
+        "passing": { "type": "number" },
+        "dribbling": { "type": "number" },
+        "defending": { "type": "number" },
+        "physical": { "type": "number" },
+        "sprint40mSec": { "type": "number" },
+        "staminaBeepLevel": { "type": "number" },
+        "measuredByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "measuredByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "overall", "pace", "shooting", "passing", "dribbling", "defending", "physical", "measuredByUid", "measuredByName", "isPublic", "updatedAt"]
+    },
+    "CombineSession": {
+      "title": "CombineSession",
+      "description": "Scheduled pitch Combine testing session organized by a Team Owner or Admin (Measurer)",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "pitchName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "pitchAddress": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "area": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sessionDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 3, "maxLength": 10 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "maxParticipants": { "type": "number" },
+        "registeredCount": { "type": "number" },
+        "feeAmount": { "type": "number" },
+        "description": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "full", "completed", "cancelled"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "pitchName", "pitchAddress", "area", "sessionDate", "startTime", "endTime", "organizerUid", "organizerName", "maxParticipants", "registeredCount", "feeAmount", "status", "isPublic", "createdAt", "updatedAt"]
+    },
+    "CombineRegistration": {
+      "title": "CombineRegistration",
+      "description": "Server-managed player registration for a Combine testing session",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sessionDate": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "pitchName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "preferredPosition": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "jerseyNumber": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["registered", "measured", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "sessionTitle", "sessionDate", "pitchName", "organizerUid", "playerUid", "playerName", "preferredPosition", "jerseyNumber", "status", "createdAt", "updatedAt"]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Bidirectional friend request and accepted friendship linking two players",
+      "type": "object",
+      "properties": {
+        "userIds": { "type": "array", "description": "Sorted pair of 2 distinct user UIDs" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "requesterAvatarUrl": { "type": "string", "maxLength": 500 },
+        "requesterPosition": { "type": "string", "maxLength": 60 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "recipientAvatarUrl": { "type": "string", "maxLength": 500 },
+        "recipientPosition": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "blocked"] },
+        "blockedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userIds", "requesterUid", "requesterName", "recipientUid", "recipientName", "status", "createdAt", "updatedAt"]
+    },
+    "MatchOwnerChatMessage": {
+      "title": "MatchOwnerChatMessage",
+      "description": "Private real-time chat message between the two matched Team Owners to agree on the pitch before booking",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array", "description": "Exact pair of 2 owner UIDs [hostOwnerId, opponentOwnerId]" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderTeamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderRole": { "type": "string", "enum": ["host", "opponent"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "participants", "senderUid", "senderName", "senderTeamName", "senderRole", "text", "createdAt"]
+    },
+    "UserRewardWallet": {
+      "title": "UserRewardWallet",
+      "description": "Server-managed Football Reward point & VND wallet per user, with public non-PII stats for the active players leaderboard",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "preferredPosition": { "type": "string", "maxLength": 60 },
+        "district": { "type": "string", "maxLength": 60 },
+        "availablePoints": { "type": "number" },
+        "totalPointsEarned": { "type": "number" },
+        "totalPointsSpent": { "type": "number" },
+        "availableVnd": { "type": "number" },
+        "totalEarnedVnd": { "type": "number" },
+        "totalSpentVnd": { "type": "number" },
+        "completedMatchesCount": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "availablePoints", "totalPointsEarned", "totalPointsSpent", "availableVnd", "totalEarnedVnd", "totalSpentVnd", "completedMatchesCount", "isPublic", "updatedAt"]
+    },
+    "RewardTransaction": {
+      "title": "RewardTransaction",
+      "description": "Immutable audit ledger of Football Reward earning, spending, and admin dispute adjustments",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["match_earn", "match_spend", "admin_adjust", "refund_restore"] },
+        "pointsDelta": { "type": "number" },
+        "vndDelta": { "type": "number" },
+        "balancePointsBefore": { "type": "number" },
+        "balancePointsAfter": { "type": "number" },
+        "balanceVndBefore": { "type": "number" },
+        "balanceVndAfter": { "type": "number" },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "matchTitle": { "type": "string", "maxLength": 120 },
+        "applicationId": { "type": "string", "maxLength": 128 },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "adminUid": { "type": "string", "maxLength": 128 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "pointsDelta", "vndDelta", "balancePointsBefore", "balancePointsAfter", "balanceVndBefore", "balanceVndAfter", "reason", "createdAt"]
+    },
+    "MatchAttendance": {
+      "title": "MatchAttendance",
+      "description": "Server-managed attendance confirmation per paid player per match to control Football Reward eligibility",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerPosition": { "type": "string", "maxLength": 60 },
+        "status": { "type": "string", "enum": ["present", "absent", "withdrawn"] },
+        "paidConfirmed": { "type": "boolean" },
+        "rewardGranted": { "type": "boolean" },
+        "rewardPoints": { "type": "number" },
+        "rewardVnd": { "type": "number" },
+        "rewardTxId": { "type": "string", "maxLength": 128 },
+        "confirmedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "confirmedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "matchTitle", "teamId", "ownerId", "applicationId", "playerUid", "playerName", "status", "paidConfirmed", "rewardGranted", "rewardPoints", "rewardVnd", "confirmedByUid", "confirmedAt", "updatedAt"]
+    },
+    "CompletedMatch": {
+      "title": "CompletedMatch",
+      "description": "Idempotent completion & reward settlement record per match",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "maxLength": 80 },
+        "matchDate": { "type": "string", "maxLength": 20 },
+        "confirmedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "totalPaidPlayers": { "type": "number" },
+        "presentCount": { "type": "number" },
+        "absentCount": { "type": "number" },
+        "rewardedCount": { "type": "number" },
+        "totalPointsIssued": { "type": "number" },
+        "totalVndIssued": { "type": "number" },
+        "totalCollected": { "type": "number" },
+        "pitchRentalFee": { "type": "number" },
+        "teamProfit": { "type": "number" },
+        "platformFeeRate": { "type": "number" },
+        "platformFeeAmount": { "type": "number" },
+        "ownerReceives": { "type": "number" },
+        "settledAmount": { "type": "number" },
+        "settledOwnerAmount": { "type": "number" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "matchTitle", "teamId", "teamName", "ownerId", "confirmedByUid", "totalPaidPlayers", "presentCount", "absentCount", "rewardedCount", "totalPointsIssued", "totalVndIssued", "settledOwnerAmount", "completedAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Extended public football player community profile with positions, foot, experience, availability, and team status (no PII)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "age": { "type": "number" },
+        "birthDate": { "type": "string", "maxLength": 20 },
+        "district": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "heightCm": { "type": "number" },
+        "primaryPosition": { "type": "string", "enum": ["GK", "CB", "LB", "RB", "CDM", "CM", "CAM", "LM", "RM", "LW", "RW", "ST", "FIXO", "ALA", "PIVOT"] },
+        "secondaryPositions": { "type": "array", "description": "Up to 4 secondary football position codes" },
+        "preferredFoot": { "type": "string", "enum": ["Phải", "Trái", "Hai chân"] },
+        "skillLevel": { "type": "string", "enum": ["Mới chơi", "Phong trào", "Khá", "Bán chuyên"] },
+        "experienceYears": { "type": "number" },
+        "experienceLabel": { "type": "string", "enum": ["Dưới 1 năm", "1 - 3 năm", "3 - 5 năm", "Trên 5 năm"] },
+        "preferredFieldTypes": { "type": "array", "description": "Preferred field types among 5v5, 7v7, 11v11" },
+        "usualPitch": { "type": "string", "maxLength": 140 },
+        "availableTimes": { "type": "array", "description": "Available playing time slots" },
+        "currentTeamId": { "type": "string", "maxLength": 128 },
+        "currentTeamName": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["looking_for_team", "in_team", "taking_break"] },
+        "messagePrivacy": { "type": "string", "enum": ["everyone", "friends_only"] },
+        "bio": { "type": "string", "maxLength": 300 },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "district", "primaryPosition", "preferredFoot", "skillLevel", "status", "messagePrivacy", "isPublic", "updatedAt"]
+    },
+    "PlayerPosition": {
+      "title": "PlayerPosition",
+      "description": "Official football and futsal position taxonomy catalog",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 2, "maxLength": 10 },
+        "nameVi": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "group": { "type": "string", "enum": ["Thủ môn", "Hậu vệ", "Tiền vệ", "Tiền đạo", "Futsal sân 5"] },
+        "format": { "type": "string", "enum": ["outdoor", "futsal"] },
+        "sortOrder": { "type": "number" },
+        "isPublic": { "type": "boolean" }
+      },
+      "required": ["code", "nameVi", "group", "format", "sortOrder", "isPublic"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Server-managed friend request record between two players",
+      "type": "object",
+      "properties": {
+        "pairId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderAvatarUrl": { "type": "string", "maxLength": 500 },
+        "senderPosition": { "type": "string", "maxLength": 60 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "recipientAvatarUrl": { "type": "string", "maxLength": 500 },
+        "recipientPosition": { "type": "string", "maxLength": 60 },
+        "message": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pairId", "senderUid", "senderName", "recipientUid", "recipientName", "status", "createdAt", "updatedAt"]
+    },
+    "RecruitmentPost": {
+      "title": "RecruitmentPost",
+      "description": "Official team player recruitment post created exclusively by verified Team Owners or Team Admins",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "teamLogoUrl": { "type": "string", "maxLength": 500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "positionsNeeded": { "type": "array", "description": "1 to 10 football position codes" },
+        "quantityNeeded": { "type": "number" },
+        "quantityFilled": { "type": "number" },
+        "fieldType": { "type": "string", "enum": ["5v5", "7v7", "11v11"] },
+        "skillLevel": { "type": "string", "enum": ["Mới chơi", "Phong trào", "Khá", "Bán chuyên"] },
+        "area": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "scheduleText": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "memberFee": { "type": "number" },
+        "description": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "ownerId", "authorUid", "authorName", "title", "positionsNeeded", "quantityNeeded", "quantityFilled", "fieldType", "skillLevel", "area", "scheduleText", "memberFee", "status", "isPublic", "createdAt", "updatedAt"]
+    },
+    "RecruitmentApplication": {
+      "title": "RecruitmentApplication",
+      "description": "Player application to join a team via a RecruitmentPost",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "playerPosition": { "type": "string", "maxLength": 60 },
+        "playerSkillLevel": { "type": "string", "maxLength": 40 },
+        "playerDistrict": { "type": "string", "maxLength": 80 },
+        "appliedPosition": { "type": "string", "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "postTitle", "teamId", "teamName", "ownerId", "playerUid", "playerName", "status", "createdAt", "updatedAt"]
+    },
+    "PlayerInvitation": {
+      "title": "PlayerInvitation",
+      "description": "Direct invitation from a Team Owner or Team Admin inviting a player to join a team",
+      "type": "object",
+      "properties": {
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "teamLogoUrl": { "type": "string", "maxLength": 500 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inviterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "positionOffered": { "type": "string", "maxLength": 20 },
+        "message": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["teamId", "teamName", "ownerId", "inviterUid", "inviterName", "playerUid", "playerName", "status", "createdAt", "updatedAt"]
+    },
+    "UserNotification": {
+      "title": "UserNotification",
+      "description": "Community and platform user notification record",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "category": { "type": "string", "enum": ["friend", "recruitment", "invitation", "message", "urgent", "system"] },
+        "refId": { "type": "string", "maxLength": 128 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "message", "category", "read", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Direct 1-on-1 messaging thread between two non-blocked community players",
+      "type": "object",
+      "properties": {
+        "participants": { "type": "array", "description": "Sorted pair of 2 distinct player UIDs" },
+        "participantNames": { "type": "object", "description": "Map of uid to displayName" },
+        "participantAvatars": { "type": "object", "description": "Map of uid to avatarUrl" },
+        "lastMessage": { "type": "string", "maxLength": 600 },
+        "lastSenderUid": { "type": "string", "maxLength": 128 },
+        "lastMessageAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["participants", "lastMessage", "lastSenderUid", "createdAt", "updatedAt"]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Single message inside a 1-on-1 community conversation",
+      "type": "object",
+      "properties": {
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 260 },
+        "participants": { "type": "array", "description": "Sorted pair of 2 distinct participant UIDs for safe scoped list queries" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "senderAvatarUrl": { "type": "string", "maxLength": 500 },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["conversationId", "participants", "senderUid", "senderName", "recipientUid", "text", "createdAt"]
+    },
+    "SocialMatch": {
+      "title": "SocialMatch",
+      "description": "Public Football Social pickup match organized for individual players (no team-vs-team matchmaking)",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "pitchName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "pitchAddress": { "type": "string", "minLength": 3, "maxLength": 240 },
+        "pitchPhone": { "type": "string", "minLength": 9, "maxLength": 32 },
+        "area": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "matchDate": { "type": "string", "minLength": 8, "maxLength": 20 },
+        "startTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "endTime": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "matchStartTimestamp": { "type": "number" },
+        "registrationDeadline": { "type": "string", "maxLength": 40 },
+        "registrationDeadlineMs": { "type": "number" },
+        "fieldType": { "type": "string", "enum": ["5v5", "7v7", "11v11"] },
+        "maxPlayers": { "type": "integer", "minimum": 4, "maximum": 30 },
+        "registeredCount": { "type": "integer", "minimum": 0, "maximum": 30 },
+        "pricePerPlayer": { "type": "number", "minimum": 0 },
+        "pitchRentalCost": { "type": "number", "minimum": 0 },
+        "skillLevel": { "type": "string", "enum": ["Người mới", "Trung bình", "Khá", "Giỏi"] },
+        "positionsNeeded": { "type": "array", "description": "List of needed positions (Thủ môn, Hậu vệ, Tiền vệ, Tiền đạo)" },
+        "description": { "type": "string", "maxLength": 1500 },
+        "cancellationPolicy": { "type": "string", "maxLength": 600 },
+        "freeRefundHoursBeforeMatch": { "type": "number", "minimum": 0, "maximum": 168 },
+        "status": {
+          "type": "string",
+          "enum": ["recruiting", "almost_full", "full", "teams_assigned", "upcoming", "in_progress", "completed", "cancelled"]
+        },
+        "registrationClosed": { "type": "boolean" },
+        "urgentMode": { "type": "boolean" },
+        "urgentEnabledAt": { "type": "string", "format": "date-time" },
+        "teamsSplitAt": { "type": "string", "format": "date-time" },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "organizerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "organizerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "totalCollected": { "type": "number", "minimum": 0 },
+        "platformFee": { "type": "number", "minimum": 0 },
+        "organizerNetIncome": { "type": "number" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "pitchName", "pitchAddress", "area", "matchDate", "startTime", "endTime",
+        "fieldType", "maxPlayers", "registeredCount", "pricePerPlayer", "skillLevel",
+        "positionsNeeded", "cancellationPolicy", "status", "registrationClosed", "urgentMode",
+        "organizerUid", "organizerName", "isPublic", "createdAt", "updatedAt"
+      ]
+    },
+    "SocialRegistration": {
+      "title": "SocialRegistration",
+      "description": "Server-managed individual player registration for a Football Social match",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchTitle": { "type": "string", "maxLength": 140 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "position": { "type": "string", "enum": ["Thủ môn", "Hậu vệ", "Tiền vệ", "Tiền đạo"] },
+        "skillLevel": { "type": "string", "enum": ["Người mới", "Trung bình", "Khá", "Giỏi"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "amountPaid": { "type": "number", "minimum": 0 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "refunded"] },
+        "registrationStatus": { "type": "string", "enum": ["confirmed", "withdrawn", "cancelled_by_organizer"] },
+        "assignedTeam": { "type": "string", "enum": ["", "A", "B"] },
+        "paymentId": { "type": "string", "maxLength": 160 },
+        "refundAmount": { "type": "number", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "matchId", "organizerUid", "playerUid", "playerName", "position", "skillLevel",
+        "amountPaid", "paymentStatus", "registrationStatus", "createdAt", "updatedAt"
+      ]
+    },
+    "SocialTeam": {
+      "title": "SocialTeam",
+      "description": "Auto-balanced Team A or Team B generated for a Football Social match",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "side": { "type": "string", "enum": ["A", "B"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "jerseyColor": { "type": "string", "maxLength": 40 },
+        "playerCount": { "type": "integer", "minimum": 0 },
+        "avgSkillScore": { "type": "number", "minimum": 0 },
+        "totalSkillScore": { "type": "number", "minimum": 0 },
+        "hasGoalkeeper": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "organizerUid", "side", "name", "playerCount", "avgSkillScore", "hasGoalkeeper", "isPublic", "updatedAt"]
+    },
+    "SocialTeamMember": {
+      "title": "SocialTeamMember",
+      "description": "Individual player assignment to Team A or Team B inside a Football Social match",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "side": { "type": "string", "enum": ["A", "B"] },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "playerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "position": { "type": "string", "enum": ["Thủ môn", "Hậu vệ", "Tiền vệ", "Tiền đạo"] },
+        "skillLevel": { "type": "string", "enum": ["Người mới", "Trung bình", "Khá", "Giỏi"] },
+        "skillScore": { "type": "number", "minimum": 1, "maximum": 4 },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "teamId", "side", "organizerUid", "playerUid", "playerName", "position", "skillLevel", "skillScore", "isPublic", "updatedAt"]
+    },
+    "SocialPayment": {
+      "title": "SocialPayment",
+      "description": "Server-only idempotent payment, refund, and settlement ledger for Football Social",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchTitle": { "type": "string", "maxLength": 140 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "type": { "type": "string", "enum": ["registration_payment", "player_refund", "organizer_cancel_refund", "organizer_settlement"] },
+        "amount": { "type": "number", "minimum": 0 },
+        "platformFee": { "type": "number", "minimum": 0 },
+        "netAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["paid", "refunded", "settled"] },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "organizerUid", "playerUid", "type", "amount", "status", "idempotencyKey", "createdAt"]
+    },
+    "SocialAttendance": {
+      "title": "SocialAttendance",
+      "description": "Verified match attendance recorded by the Social Organizer upon match completion",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "playerName": { "type": "string", "maxLength": 80 },
+        "present": { "type": "boolean" },
+        "pointsAwarded": { "type": "number", "minimum": 0 },
+        "markedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchId", "organizerUid", "playerUid", "present", "pointsAwarded", "markedAt"]
+    },
+    "SocialReview": {
+      "title": "SocialReview",
+      "description": "Post-match participant review of Organizer, Pitch Quality, and Match Quality",
+      "type": "object",
+      "properties": {
+        "matchId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "matchTitle": { "type": "string", "maxLength": 140 },
+        "organizerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "reviewerAvatarUrl": { "type": "string", "maxLength": 500 },
+        "organizerRating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "pitchRating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "matchRating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string", "maxLength": 500 },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "matchId", "organizerUid", "reviewerUid", "reviewerName",
+        "organizerRating", "pitchRating", "matchRating", "isPublic", "createdAt"
+      ]
+    },
+    "SocialPointProfile": {
+      "title": "SocialPointProfile",
+      "description": "Cumulative Football Social points and community participation profile per player",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "totalPoints": { "type": "number", "minimum": 0 },
+        "completedMatches": { "type": "integer", "minimum": 0 },
+        "organizedMatches": { "type": "integer", "minimum": 0 },
+        "reviewsSubmitted": { "type": "integer", "minimum": 0 },
+        "rankTier": { "type": "string", "maxLength": 40 },
+        "isPublic": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "totalPoints", "completedMatches", "isPublic", "updatedAt"]
+    },
+    "SocialNotification": {
+      "title": "SocialNotification",
+      "description": "Football Social match notifications (registration, team split, urgent alerts, completion, cancellation)",
+      "type": "object",
+      "properties": {
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "type": { "type": "string", "enum": ["registration", "team_split", "team_update", "urgent", "completed", "cancelled", "refund", "points"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientUid", "title", "message", "type", "read", "createdAt", "updatedAt"]
+    },
+    "SocialPost": {
+      "title": "SocialPost",
+      "description": "Public football activity photo posts shared by authenticated users on Football Social",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorAvatarUrl": { "type": "string", "maxLength": 500 },
+        "caption": { "type": "string", "maxLength": 1000 },
+        "location": { "type": "string", "maxLength": 120 },
+        "imageUrls": { "type": "array", "description": "1 to 6 persistent image URLs (no Base64)" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorUid", "authorName", "caption", "imageUrls", "isPublic", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Platform administrators"
+    },
+    "/admin_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AdminSettings" },
+      "description": "Platform configuration including service fee rate"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPublicProfile" },
+      "description": "Public user profiles and role flags"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Owner-only PII (email and phone)"
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/Wallet" },
+      "description": "Backend-only user/owner wallet balances"
+    },
+    "/wallet_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Owner-readable, backend-only wallet ledger"
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Legacy user subcollection wallet ledger"
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/SystemTransaction" },
+      "description": "System revenue and fee split transactions"
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Gateway payment records"
+    },
+    "/wallet_orders/{orderCode}": {
+      "schema": { "$ref": "#/entities/WalletTopUpOrder" },
+      "description": "PayOS / Sandbox top-up orders"
+    },
+    "/wallet_adjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/WalletAdjustmentLog" },
+      "description": "Admin adjustment audit log"
+    },
+    "/payos_webhook_events/{eventKey}": {
+      "schema": { "$ref": "#/entities/PayOSWebhookEvent" },
+      "description": "Backend-only webhook deduplication ledger"
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/Withdrawal" },
+      "description": "Team Owner withdrawal requests"
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Football clubs"
+    },
+    "/teams/{teamId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/TeamContactInfo" },
+      "description": "Signed-in readable team owner contact information"
+    },
+    "/teams/{teamId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/TeamMember" },
+      "description": "Team members"
+    },
+    "/teams/{teamId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/TeamPhoto" },
+      "description": "Photos posted by team owners and team members"
+    },
+    "/teams/{teamId}/chat_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/TeamChatMessage" },
+      "description": "Internal team group chat and 1-on-1 teammate direct messages"
+    },
+    "/teams/{teamId}/lineup_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/TeamLineupSlot" },
+      "description": "2D tactical formation lineup slots arranged by the Team Owner or Captain"
+    },
+    "/team_cancellation_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/TeamCancellationRequest" },
+      "description": "Server-managed team dissolution requests requiring reason and Admin approval without refund"
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/Match" },
+      "description": "Public matches organized by Team Owners"
+    },
+    "/matches/{matchId}/owner_chat/{messageId}": {
+      "schema": { "$ref": "#/entities/MatchOwnerChatMessage" },
+      "description": "Private pitch-coordination chat between the two matched Team Owners"
+    },
+    "/match_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/MatchApplication" },
+      "description": "Player applications to join matches"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/TeamReview" },
+      "description": "Team reviews"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User notifications"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DisputeReport" },
+      "description": "Dispute and violation reports"
+    },
+    "/shop_products/{productId}": {
+      "schema": { "$ref": "#/entities/ShopProduct" },
+      "description": "Community football shop items and services"
+    },
+    "/shop_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/ShopOrder" },
+      "description": "Backend-only shop purchase orders"
+    },
+    "/match_lineup_slots/{slotId}": {
+      "schema": { "$ref": "#/entities/MatchLineupSlot" },
+      "description": "2D tactical formation slots per match"
+    },
+    "/player_combines/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerCombineStats" },
+      "description": "Official Combine player card stats written strictly by authorized Measurers"
+    },
+    "/combine_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CombineSession" },
+      "description": "Public scheduled Combine testing sessions at pitches"
+    },
+    "/combine_registrations/{regId}": {
+      "schema": { "$ref": "#/entities/CombineRegistration" },
+      "description": "Server-managed player registrations for Combine testing sessions"
+    },
+    "/friendships/{friendshipId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Friend requests and accepted friendships between players"
+    },
+    "/user_reward_wallets/{userId}": {
+      "schema": { "$ref": "#/entities/UserRewardWallet" },
+      "description": "Server-managed Football Reward balances & public leaderboard statistics per user"
+    },
+    "/reward_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/RewardTransaction" },
+      "description": "Server-only Football Reward earn, spend, and admin adjustment ledger"
+    },
+    "/match_attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/MatchAttendance" },
+      "description": "Server-managed player attendance records confirming reward eligibility"
+    },
+    "/completed_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/CompletedMatch" },
+      "description": "Server-only idempotent match completion and Football Reward settlement records"
+    },
+    "/player_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Extended public player community profiles for Pro Player Finder and Team Recruitment"
+    },
+    "/player_positions/{positionCode}": {
+      "schema": { "$ref": "#/entities/PlayerPosition" },
+      "description": "Reference taxonomy of 15 football and futsal 5-a-side playing positions"
+    },
+    "/friend_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Server-managed friend requests synced with friendships"
+    },
+    "/recruitment_posts/{postId}": {
+      "schema": { "$ref": "#/entities/RecruitmentPost" },
+      "description": "Team recruitment posts restricted to verified Team Owners and Team Admins"
+    },
+    "/recruitment_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/RecruitmentApplication" },
+      "description": "Player applications to join teams via recruitment posts"
+    },
+    "/player_invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/PlayerInvitation" },
+      "description": "Direct team invitations sent by Team Owners or Team Admins to players"
+    },
+    "/user_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/UserNotification" },
+      "description": "Real-time community notifications per user"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Direct 1-on-1 messaging conversations between players"
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Messages inside a 1-on-1 community conversation"
+    },
+    "/social_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/SocialMatch" },
+      "description": "Public Football Social pickup matches"
+    },
+    "/social_registrations/{registrationId}": {
+      "schema": { "$ref": "#/entities/SocialRegistration" },
+      "description": "Server-managed player registrations for Football Social matches"
+    },
+    "/social_teams/{teamId}": {
+      "schema": { "$ref": "#/entities/SocialTeam" },
+      "description": "Auto-balanced Team A & Team B summaries for Football Social matches"
+    },
+    "/social_team_members/{memberId}": {
+      "schema": { "$ref": "#/entities/SocialTeamMember" },
+      "description": "Player roster assignments to Team A or Team B in Football Social"
+    },
+    "/social_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SocialPayment" },
+      "description": "Server-only payment, refund, and settlement records for Football Social"
+    },
+    "/social_attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/SocialAttendance" },
+      "description": "Verified player attendance logs for completed Football Social matches"
+    },
+    "/social_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/SocialReview" },
+      "description": "Post-match reviews of Social organizers, pitches, and match quality"
+    },
+    "/social_points/{userId}": {
+      "schema": { "$ref": "#/entities/SocialPointProfile" },
+      "description": "Cumulative Football Social points and community activity per player"
+    },
+    "/social_notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/SocialNotification" },
+      "description": "Recipient-scoped notifications for Football Social events"
+    },
+    "/social_posts/{postId}": {
+      "schema": { "$ref": "#/entities/SocialPost" },
+      "description": "Football activity photo posts authored by verified users on Football Social"
+    }
+  }
+}
