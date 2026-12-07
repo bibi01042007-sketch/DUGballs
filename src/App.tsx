@@ -5,12 +5,14 @@ import {
   onSnapshot,
   query,
   Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore';
 import {
   Bell,
   ChevronDown,
   Flame,
+  Gamepad2,
   LogOut,
   Menu,
   Search,
@@ -30,6 +32,7 @@ import { HomePageView } from './components/HomePageView';
 import { PhoneRequiredGateModal } from './components/PhoneRequiredGateModal';
 import { PlayerCommunityView } from './components/PlayerCommunityView';
 import { ShopView } from './components/ShopView';
+import { SoccerGameView } from './components/SoccerGameView';
 import { TeamOwnerWorkspaceView } from './components/TeamOwnerWorkspaceView';
 import { TeamsView } from './components/TeamsView';
 import { UrgentMatchesView } from './components/UrgentMatchesView';
@@ -144,6 +147,7 @@ export function App() {
   const [shopProducts, setShopProducts] = useState<ShopProduct[]>([]);
   const [lineupSlots, setLineupSlots] = useState<MatchLineupSlot[]>([]);
   const [playerCombines, setPlayerCombines] = useState<Record<string, PlayerCombineStats>>({});
+  const [myOwnCombine, setMyOwnCombine] = useState<PlayerCombineStats | null>(null);
   const [combineSessions, setCombineSessions] = useState<CombineSession[]>([]);
   const [settings, setSettings] = useState<AdminSettings>({
     platformFeePercent: 5,
@@ -194,6 +198,27 @@ export function App() {
   }>({ query: '', area: '', fieldType: '' });
   const [selectedMatch, setSelectedMatch] = useState<HubMatch | null>(null);
   const [selectedTeam, setSelectedTeam] = useState<HubTeam | null>(null);
+  const [pendingGameRoomCode, setPendingGameRoomCode] = useState<string | null>(null);
+  const [dismissedGameInviteIds, setDismissedGameInviteIds] = useState<Record<string, boolean>>({});
+
+  // Support direct multiplayer game invite links (?gameRoom=XXXXXX)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const rawCode = params.get('gameRoom');
+      if (!rawCode) return;
+      const clean = rawCode.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+      if (!clean) return;
+      setPendingGameRoomCode(clean);
+      setSection('game');
+      params.delete('gameRoom');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    } catch {
+      // Ignore URL parse errors
+    }
+  }, []);
 
   const showNotify = useCallback((text: string, isError = false) => {
     setToast({ text, isError });
@@ -835,6 +860,9 @@ export function App() {
               message: String(x.message || ''),
               type: (x.type as HubNotification['type']) || 'system',
               matchId: x.matchId ? String(x.matchId) : undefined,
+              roomCode: x.roomCode ? String(x.roomCode) : undefined,
+              hostName: x.hostName ? String(x.hostName) : undefined,
+              gameMode: x.gameMode ? String(x.gameMode) : undefined,
               read: Boolean(x.read),
               createdAtFormatted: formatTs(x.createdAt),
               _iso: x.createdAt instanceof Timestamp ? x.createdAt.toDate().toISOString() : '',
@@ -1335,6 +1363,34 @@ export function App() {
       () => {}
     );
 
+    const unsubMyCombine = onSnapshot(
+      doc(db, 'player_combines', user.uid),
+      (snap) => {
+        if (!snap.exists()) {
+          setMyOwnCombine(null);
+          return;
+        }
+        const x = snap.data();
+        setMyOwnCombine({
+          uid: String(x.uid || snap.id),
+          overall: Number(x.overall || 70),
+          pace: Number(x.pace || 70),
+          shooting: Number(x.shooting || 70),
+          passing: Number(x.passing || 70),
+          dribbling: Number(x.dribbling || 70),
+          defending: Number(x.defending || 70),
+          physical: Number(x.physical || 70),
+          sprint40mSec: typeof x.sprint40mSec === 'number' ? x.sprint40mSec : undefined,
+          staminaBeepLevel: typeof x.staminaBeepLevel === 'number' ? x.staminaBeepLevel : undefined,
+          measuredByUid: String(x.measuredByUid || ''),
+          measuredByName: String(x.measuredByName || 'Người đo'),
+          isPublic: Boolean(x.isPublic),
+          updatedAt: x.updatedAt instanceof Timestamp ? x.updatedAt.toDate().toISOString() : null,
+        });
+      },
+      () => {}
+    );
+
     return () => {
       unsubMyApps();
       unsubOwnerApps();
@@ -1357,6 +1413,7 @@ export function App() {
       unsubSentInvites();
       unsubConversations();
       unsubUserNotifs();
+      unsubMyCombine();
     };
   }, [user]);
 
@@ -1378,6 +1435,66 @@ export function App() {
     : 0;
   const walletBalance = wallet?.availableBalance ?? profile?.walletBalance ?? 0;
   const rewardAvailableVnd = myRewardWallet?.availableVnd ?? 0;
+
+  const acceptedGameFriends = useMemo(() => {
+    if (!user) return [];
+    const profileByUid = new Map(publicUsers.map((u) => [u.uid, u]));
+    const seen = new Set<string>();
+    const list: { uid: string; displayName: string; avatarUrl?: string; district?: string }[] = [];
+
+    for (const f of friendships) {
+      if (f.status !== 'accepted') continue;
+      const isRequester = f.requesterUid === user.uid;
+      const friendUid = isRequester ? f.recipientUid : f.requesterUid;
+      if (!friendUid || friendUid === user.uid || seen.has(friendUid)) continue;
+      seen.add(friendUid);
+      const pub = profileByUid.get(friendUid);
+      list.push({
+        uid: friendUid,
+        displayName:
+          pub?.displayName || (isRequester ? f.recipientName : f.requesterName) || 'Bạn bè',
+        avatarUrl:
+          pub?.avatarUrl || (isRequester ? f.recipientAvatarUrl : f.requesterAvatarUrl) || '',
+        district: pub?.district || undefined,
+      });
+    }
+    return list;
+  }, [friendships, publicUsers, user]);
+
+  const mergedPlayerCombines = useMemo(() => {
+    if (!user || !myOwnCombine) return playerCombines;
+    return {
+      ...playerCombines,
+      [user.uid]: myOwnCombine,
+    };
+  }, [playerCombines, myOwnCombine, user]);
+
+  const activeGameInvite = useMemo(
+    () =>
+      notifications.find(
+        (n) =>
+          n.type === 'game_invite' &&
+          Boolean(n.roomCode) &&
+          !n.read &&
+          !dismissedGameInviteIds[n.id],
+      ) || null,
+    [notifications, dismissedGameInviteIds],
+  );
+
+  const handleAcceptGameInvite = (notif: HubNotification) => {
+    if (!notif.roomCode) return;
+    setDismissedGameInviteIds((prev) => ({ ...prev, [notif.id]: true }));
+    void updateDoc(doc(db, 'notifications', notif.id), { read: true }).catch(() => {});
+    setPendingGameRoomCode(notif.roomCode);
+    setSection('game');
+    setMobileMenuOpen(false);
+    setMoreMenuOpen(false);
+  };
+
+  const handleDismissGameInvite = (notif: HubNotification) => {
+    setDismissedGameInviteIds((prev) => ({ ...prev, [notif.id]: true }));
+    void updateDoc(doc(db, 'notifications', notif.id), { read: true }).catch(() => {});
+  };
 
   const openAuth = (mode: 'login' | 'register') => {
     setAuthModalMode(mode);
@@ -1412,6 +1529,7 @@ export function App() {
     { id: 'teams', label: 'Đội bóng' },
     { id: 'friends', label: 'Cộng đồng' },
     { id: 'owner', label: 'Tạo trận' },
+    { id: 'game', label: 'Game 3D' },
     { id: 'combine', label: 'Đo chỉ số' },
     { id: 'shop', label: 'Shop' },
     { id: 'reward', label: 'Thưởng' },
@@ -1425,6 +1543,7 @@ export function App() {
     { id: 'teams', label: 'Đội bóng' },
     { id: 'friends', label: 'Cộng đồng' },
     { id: 'owner', label: 'Tạo trận' },
+    { id: 'game', label: 'Game' },
   ];
 
   const desktopMoreNav: { id: AppSection; label: string; desc: string }[] = [
@@ -1499,6 +1618,7 @@ export function App() {
                       : 'text-slate-300 hover:text-white hover:bg-white/10'
                   }`}
                 >
+                  {item.id === 'game' && <Gamepad2 className="w-3.5 h-3.5 shrink-0" />}
                   <span>{item.label}</span>
                   {item.id === 'matches' && urgent24hCount > 0 && (
                     <span
@@ -1687,6 +1807,7 @@ export function App() {
                   }`}
                 >
                   <span className="inline-flex items-center gap-2">
+                    {item.id === 'game' && <Gamepad2 className="w-4 h-4 text-emerald-400 shrink-0" />}
                     {item.id === 'wallet' && user
                       ? `Ví (${formatVND(walletBalance)})`
                       : item.label}
@@ -2107,6 +2228,17 @@ export function App() {
           />
         )}
 
+        {section === 'game' && (
+          <SoccerGameView
+            friends={acceptedGameFriends}
+            publicUsers={publicUsers}
+            playerCombines={mergedPlayerCombines}
+            initialRoomCode={pendingGameRoomCode}
+            onClearInitialRoom={() => setPendingGameRoomCode(null)}
+            onNotify={showNotify}
+          />
+        )}
+
         {section === 'admin' && (
           <AdminHubView
             teams={firestoreTeams}
@@ -2117,6 +2249,7 @@ export function App() {
       </main>
 
       {/* Footer */}
+      {section !== 'game' && (
       <footer className="bg-zinc-950 text-slate-400 border-t border-emerald-900/50 py-10 mt-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">
           <div>
@@ -2152,6 +2285,9 @@ export function App() {
             <button type="button" onClick={() => navigate('friends')} className="hover:text-white">
               Cộng đồng cầu thủ
             </button>
+            <button type="button" onClick={() => navigate('game')} className="hover:text-white">
+              Game bóng đá 3D
+            </button>
             <button type="button" onClick={() => navigate('combine')} className="hover:text-white">
               Đo chỉ số Combine
             </button>
@@ -2173,6 +2309,7 @@ export function App() {
           </div>
         </div>
       </footer>
+      )}
 
       {/* Auth Modal */}
       <AuthModal
@@ -2196,6 +2333,52 @@ export function App() {
         onClose={() => setCheckoutState((prev) => ({ ...prev, open: false }))}
         onSuccess={(msg) => showNotify(msg)}
       />
+
+      {/* Incoming DUGBALLS 3D Friend Game Invite Popup */}
+      {activeGameInvite && (
+        <div className="fixed top-20 right-4 z-50 w-[min(360px,calc(100vw-2rem))] rounded-2xl bg-zinc-950 text-white border border-amber-400/60 shadow-2xl p-4 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-amber-400 text-zinc-950 flex items-center justify-center shrink-0">
+                <Gamepad2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
+                  Lời mời chơi DUGBALLS 3D
+                </div>
+                <div className="text-sm font-bold text-white truncate">
+                  {activeGameInvite.hostName || 'Bạn bè DUGball'} · Phòng #{activeGameInvite.roomCode}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleDismissGameInvite(activeGameInvite)}
+              className="text-slate-400 hover:text-white p-1 cursor-pointer"
+              aria-label="Đóng lời mời"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-300 leading-relaxed">{activeGameInvite.message}</p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleAcceptGameInvite(activeGameInvite)}
+              className="flex-1 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 font-extrabold text-xs cursor-pointer"
+            >
+              Vào phòng ngay
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDismissGameInvite(activeGameInvite)}
+              className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 font-semibold text-xs cursor-pointer"
+            >
+              Để sau
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toast && (

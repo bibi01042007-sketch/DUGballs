@@ -61,15 +61,15 @@ import {
 import { validatePhoneOrError } from '../utils/phoneValidation';
 import { persistAndSyncUserAvatar } from '../services/avatarSync';
 
-const AUTO_PAYOUT_MIN = 2000;
-const AUTO_PAYOUT_MAX = 500000;
-const AUTO_PAYOUT_DAILY_LIMIT = 2000000;
+const WITHDRAWAL_MIN = 2000;
+const WITHDRAWAL_MAX = 50000000;
+const WITHDRAWAL_DAILY_LIMIT = 100000000;
 
 const WITHDRAWAL_STATUS_LABELS: Record<WithdrawalRequest['status'], string> = {
-  pending: 'Chờ duyệt',
-  approved: 'Đang chuyển PayOS',
+  pending: 'Chờ Admin chuyển khoản',
+  approved: 'Admin đang xử lý',
   paid: 'Đã chuyển về ngân hàng',
-  rejected: 'Thất bại / Hoàn ví',
+  rejected: 'Từ chối / Hoàn ví',
 };
 
 interface WalletViewProps {
@@ -108,7 +108,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
   const [accountHolderName, setAccountHolderName] = useState<string>('');
   const [submittingWd, setSubmittingWd] = useState<boolean>(false);
   const [cancellingWdId, setCancellingWdId] = useState<string | null>(null);
-  const [syncingWdId, setSyncingWdId] = useState<string | null>(null);
 
   if (!user) {
     return (
@@ -215,7 +214,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
     if (!Number.isFinite(ms) || ms < cutoff24h) return sum;
     return sum + Number(w.amount || 0);
   }, 0);
-  const dailyRemaining = Math.max(0, AUTO_PAYOUT_DAILY_LIMIT - dailyUsed);
+  const dailyRemaining = Math.max(0, WITHDRAWAL_DAILY_LIMIT - dailyUsed);
 
   const handleRequestWithdrawal = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -225,9 +224,9 @@ export const WalletView: React.FC<WalletViewProps> = ({
     const cleanAccount = bankAccountNumber.trim();
     const cleanHolder = accountHolderName.trim().toUpperCase();
 
-    if (!Number.isInteger(wdAmount) || wdAmount < AUTO_PAYOUT_MIN || wdAmount > AUTO_PAYOUT_MAX) {
+    if (!Number.isInteger(wdAmount) || wdAmount < WITHDRAWAL_MIN || wdAmount > WITHDRAWAL_MAX) {
       onNotify?.(
-        `Số tiền rút tự động hợp lệ từ ${formatVND(AUTO_PAYOUT_MIN)} đến ${formatVND(AUTO_PAYOUT_MAX)} mỗi lần.`,
+        `Số tiền rút hợp lệ từ ${formatVND(WITHDRAWAL_MIN)} đến ${formatVND(WITHDRAWAL_MAX)} mỗi lần.`,
         true
       );
       return;
@@ -237,7 +236,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
       return;
     }
     if (wdAmount > dailyRemaining) {
-      onNotify?.(`Bạn đã đạt hạn mức rút tự động 24h (còn lại ${formatVND(dailyRemaining)}).`, true);
+      onNotify?.(`Bạn đã đạt hạn mức rút trong 24h (còn lại ${formatVND(dailyRemaining)}).`, true);
       return;
     }
     if (cleanBank.length < 2 || !/^\d{6}$/.test(cleanBin) || cleanAccount.length < 4 || cleanHolder.length < 2) {
@@ -264,12 +263,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
         }),
       });
       const data = (await res.json()) as { error?: string; note?: string; status?: string };
-      if (!res.ok) throw new Error(data.error || 'Không thể thực hiện rút tiền tự động.');
+      if (!res.ok) throw new Error(data.error || 'Không thể gửi yêu cầu rút tiền.');
       onNotify?.(
         data.note ||
-          (data.status === 'paid'
-            ? `Đã chuyển khoản tự động ${formatVND(wdAmount)} về ${cleanBank}.`
-            : `Đã gửi lệnh chi hộ tự động ${formatVND(wdAmount)} về ${cleanBank}.`)
+          `Đã gửi yêu cầu rút ${formatVND(wdAmount)} về ${cleanBank}. Admin đã nhận thông báo và mã QR để chuyển khoản.`
       );
       setBankAccountNumber('');
       await refreshProfileFromServer();
@@ -277,32 +274,6 @@ export const WalletView: React.FC<WalletViewProps> = ({
       onNotify?.(err instanceof Error ? err.message : 'Lỗi gửi yêu cầu rút tiền.', true);
     } finally {
       setSubmittingWd(false);
-    }
-  };
-
-  const handleSyncWithdrawalPayout = async (withdrawalId: string) => {
-    setSyncingWdId(withdrawalId);
-    try {
-      const token = await getIdToken();
-      if (!token) throw new Error('Vui lòng đăng nhập lại.');
-      const res = await fetch(`/api/wallet/withdrawals/${withdrawalId}/sync-payout`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = (await res.json()) as { error?: string; status?: string; approvalState?: string };
-      if (!res.ok) throw new Error(data.error || 'Không thể đồng bộ trạng thái PayOS Payout.');
-      if (data.status === 'paid') {
-        onNotify?.('PayOS đã xác nhận chuyển tiền thành công về ngân hàng!');
-      } else if (data.status === 'rejected') {
-        onNotify?.('Giao dịch chi hộ thất bại trên PayOS, hệ thống đã hoàn lại số dư vào ví.', true);
-      } else {
-        onNotify?.(`PayOS Payout hiện ở trạng thái: ${data.approvalState || 'PROCESSING'}.`);
-      }
-      await refreshProfileFromServer();
-    } catch (err) {
-      onNotify?.(err instanceof Error ? err.message : 'Lỗi đồng bộ PayOS Payout.', true);
-    } finally {
-      setSyncingWdId(null);
     }
   };
 
@@ -443,7 +414,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           <span aria-hidden="true" className="text-slate-300">·</span>
           <span className="text-slate-700 font-semibold inline-flex items-center gap-1.5">
             <Landmark className="w-3.5 h-3.5 text-emerald-700" />
-            Rút tự động PayOS (2.000đ – 500k/lần · 2tr/ngày)
+            Rút về ngân hàng (Admin chuyển qua QR)
           </span>
           {settings?.sandboxModeEnabled && (
             <>
@@ -564,10 +535,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <h2 className="text-base font-extrabold text-zinc-950">
-                  Rút tiền tự động về ngân hàng
+                  Yêu cầu rút tiền về ngân hàng
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                  2.000đ – 500.000đ/lần · Còn lại 24h: {formatVND(dailyRemaining)}
+                  2.000đ – 50.000.000đ/lần · Còn lại 24h: {formatVND(dailyRemaining)}
                 </p>
               </div>
               <div className="text-right">
@@ -600,10 +571,10 @@ export const WalletView: React.FC<WalletViewProps> = ({
                   ))}
                   <button
                     type="button"
-                    disabled={available < AUTO_PAYOUT_MIN || dailyRemaining < AUTO_PAYOUT_MIN}
+                    disabled={available < WITHDRAWAL_MIN || dailyRemaining < WITHDRAWAL_MIN}
                     onClick={() =>
                       setWdAmount(
-                        Math.min(AUTO_PAYOUT_MAX, dailyRemaining, Math.floor(available))
+                        Math.min(WITHDRAWAL_MAX, dailyRemaining, Math.floor(available))
                       )
                     }
                     className="py-1.5 px-2 text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 text-zinc-900 hover:border-zinc-900 disabled:opacity-40 cursor-pointer"
@@ -613,8 +584,8 @@ export const WalletView: React.FC<WalletViewProps> = ({
                 </div>
                 <input
                   type="number"
-                  min={AUTO_PAYOUT_MIN}
-                  max={AUTO_PAYOUT_MAX}
+                  min={WITHDRAWAL_MIN}
+                  max={WITHDRAWAL_MAX}
                   step={1}
                   required
                   value={wdAmount}
@@ -692,22 +663,22 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </div>
 
               <p className="text-[11px] text-slate-500 leading-relaxed bg-slate-50 border border-slate-200 rounded-lg p-3">
-                Tiền sẽ được hệ thống chuyển tự động qua PayOS Payout ngay sau khi xác nhận (giới hạn 2.000đ–500.000đ/lần, tối đa 2.000.000đ/24h, giãn cách 30 giây/lệnh). Nếu ngân hàng hoặc PayOS từ chối, số dư sẽ tự động hoàn lại ví ngay lập tức.
+                Sau khi gửi yêu cầu, hệ thống sẽ giữ tạm số dư, gửi thông báo và tạo mã VietQR ngân hàng của bạn để Admin quét chuyển khoản trực tiếp. Bạn có thể hủy lệnh & hoàn ví ngay khi lệnh còn đang chờ xử lý.
               </p>
 
               <button
                 type="submit"
-                disabled={submittingWd || available < AUTO_PAYOUT_MIN || dailyRemaining < AUTO_PAYOUT_MIN}
+                disabled={submittingWd || available < WITHDRAWAL_MIN || dailyRemaining < WITHDRAWAL_MIN}
                 className="w-full py-2.5 px-4 bg-zinc-950 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <ArrowUpRight className="w-4 h-4" />
                 {submittingWd
-                  ? 'Đang chuyển khoản qua PayOS...'
-                  : available < AUTO_PAYOUT_MIN
+                  ? 'Đang gửi yêu cầu rút tiền...'
+                  : available < WITHDRAWAL_MIN
                   ? 'Số dư khả dụng dưới 2.000đ'
-                  : dailyRemaining < AUTO_PAYOUT_MIN
-                  ? 'Đã đạt hạn mức rút 24h (2.000.000đ)'
-                  : `Rút tự động ${formatVND(Number.isFinite(wdAmount) ? wdAmount : 0)}`}
+                  : dailyRemaining < WITHDRAWAL_MIN
+                  ? 'Đã đạt hạn mức rút 24h'
+                  : `Gửi yêu cầu rút ${formatVND(Number.isFinite(wdAmount) ? wdAmount : 0)}`}
               </button>
             </form>
           </div>
@@ -715,7 +686,7 @@ export const WalletView: React.FC<WalletViewProps> = ({
           {/* Withdrawal History */}
           <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-base font-extrabold text-zinc-950">Lịch sử rút tiền tự động</h2>
+              <h2 className="text-base font-extrabold text-zinc-950">Lịch sử yêu cầu rút tiền</h2>
               <span className="text-xs text-slate-500 tabular-nums">{withdrawals.length} lệnh</span>
             </div>
 
@@ -725,64 +696,50 @@ export const WalletView: React.FC<WalletViewProps> = ({
               </div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {withdrawals.map((w) => {
-                  const hasPayosPayout = Boolean(w.adminNote && w.adminNote.includes('PayOS Payout #'));
-                  return (
-                    <div key={w.id} className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
-                      <div className="space-y-0.5">
-                        <p className="text-sm font-bold text-zinc-950 tabular-nums">
-                          {formatVND(w.amount)} · {w.bankName}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          STK: <span className="font-mono text-slate-700">{w.bankAccountNumber}</span>
-                          <span aria-hidden="true"> · </span>
-                          {w.accountHolderName}
-                          <span aria-hidden="true"> · </span>
-                          {w.createdAtFormatted || 'Vừa tạo'}
-                        </p>
-                        {w.adminNote && (
-                          <p className="text-xs text-slate-600">Ghi chú: {w.adminNote}</p>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span
-                          className={`text-xs font-bold ${
-                            w.status === 'paid'
-                              ? 'text-emerald-700'
-                              : w.status === 'rejected'
-                              ? 'text-red-700'
-                              : w.status === 'approved'
-                              ? 'text-sky-700'
-                              : 'text-amber-700'
-                          }`}
-                        >
-                          {WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
-                        </span>
-                        {w.status === 'approved' && hasPayosPayout && (
-                          <button
-                            type="button"
-                            disabled={syncingWdId === w.id}
-                            onClick={() => void handleSyncWithdrawalPayout(w.id)}
-                            className="px-3 py-1.5 text-xs font-semibold border border-slate-300 hover:border-emerald-700 hover:text-emerald-800 text-slate-700 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                          >
-                            <RefreshCw className={`w-3 h-3 ${syncingWdId === w.id ? 'animate-spin' : ''}`} />
-                            {syncingWdId === w.id ? 'Đang kiểm tra...' : 'Đồng bộ PayOS'}
-                          </button>
-                        )}
-                        {w.status === 'pending' && (
-                          <button
-                            type="button"
-                            disabled={cancellingWdId === w.id}
-                            onClick={() => void handleCancelWithdrawal(w.id)}
-                            className="px-3 py-1.5 text-xs font-semibold border border-slate-300 hover:border-red-400 hover:text-red-700 text-slate-700 rounded-lg transition-colors cursor-pointer"
-                          >
-                            {cancellingWdId === w.id ? 'Đang hủy...' : 'Hủy & Hoàn ví'}
-                          </button>
-                        )}
-                      </div>
+                {withdrawals.map((w) => (
+                  <div key={w.id} className="px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <p className="text-sm font-bold text-zinc-950 tabular-nums">
+                        {formatVND(w.amount)} · {w.bankName}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        STK: <span className="font-mono text-slate-700">{w.bankAccountNumber}</span>
+                        <span aria-hidden="true"> · </span>
+                        {w.accountHolderName}
+                        <span aria-hidden="true"> · </span>
+                        {w.createdAtFormatted || 'Vừa tạo'}
+                      </p>
+                      {w.adminNote && (
+                        <p className="text-xs text-slate-600">Ghi chú: {w.adminNote}</p>
+                      )}
                     </div>
-                  );
-                })}
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`text-xs font-bold ${
+                          w.status === 'paid'
+                            ? 'text-emerald-700'
+                            : w.status === 'rejected'
+                            ? 'text-red-700'
+                            : w.status === 'approved'
+                            ? 'text-sky-700'
+                            : 'text-amber-700'
+                        }`}
+                      >
+                        {WITHDRAWAL_STATUS_LABELS[w.status] || w.status}
+                      </span>
+                      {w.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={cancellingWdId === w.id}
+                          onClick={() => void handleCancelWithdrawal(w.id)}
+                          className="px-3 py-1.5 text-xs font-semibold border border-slate-300 hover:border-red-400 hover:text-red-700 text-slate-700 rounded-lg transition-colors cursor-pointer"
+                        >
+                          {cancellingWdId === w.id ? 'Đang hủy...' : 'Hủy & Hoàn ví'}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

@@ -887,8 +887,8 @@ export const TeamOwnerWorkspaceView: React.FC<TeamOwnerWorkspaceViewProps> = ({
     const cleanAccount = bankAccountNumber.trim();
     const cleanHolder = accountHolderName.trim().toUpperCase();
 
-    if (!Number.isInteger(wdAmount) || wdAmount < 2000 || wdAmount > 500000) {
-      onNotify('Số tiền rút tự động hợp lệ từ 2.000đ đến 500.000đ mỗi lần.', true);
+    if (!Number.isInteger(wdAmount) || wdAmount < 2000 || wdAmount > 50000000) {
+      onNotify('Số tiền rút hợp lệ từ 2.000đ đến 50.000.000đ mỗi lần.', true);
       return;
     }
     if (cleanBank.length < 2 || !/^\d{6}$/.test(cleanBin) || cleanAccount.length < 4 || cleanHolder.length < 2) {
@@ -915,18 +915,16 @@ export const TeamOwnerWorkspaceView: React.FC<TeamOwnerWorkspaceViewProps> = ({
         }),
       });
       const data = (await res.json()) as { error?: string; note?: string; status?: string };
-      if (!res.ok) throw new Error(data.error || 'Không thể thực hiện rút tiền tự động.');
+      if (!res.ok) throw new Error(data.error || 'Không thể gửi yêu cầu rút tiền.');
       onNotify(
         data.note ||
-          (data.status === 'paid'
-            ? `Đã tự động chuyển khoản ${formatVND(wdAmount)} về ${cleanBank}.`
-            : `Đã gửi lệnh chi hộ tự động ${formatVND(wdAmount)} về ${cleanBank}.`)
+          `Đã gửi yêu cầu rút ${formatVND(wdAmount)} về ${cleanBank}. Admin đã nhận thông báo và mã QR để chuyển khoản.`
       );
       setBankAccountNumber('');
       void loadDashboard();
       await refreshProfileFromServer();
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : 'Lỗi rút tiền tự động.', true);
+      onNotify(err instanceof Error ? err.message : 'Lỗi gửi yêu cầu rút tiền.', true);
     } finally {
       setRequestingWd(false);
     }
@@ -2891,9 +2889,9 @@ export const TeamOwnerWorkspaceView: React.FC<TeamOwnerWorkspaceViewProps> = ({
               <div className="grid lg:grid-cols-12 gap-6">
                 <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
                   <div>
-                    <h3 className="text-base font-extrabold text-zinc-950">Rút tiền tự động về ngân hàng</h3>
+                    <h3 className="text-base font-extrabold text-zinc-950">Yêu cầu rút tiền về ngân hàng</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Chi hộ tự động PayOS: 2.000đ – 500.000đ/lần · Tối đa 2.000.000đ/24h
+                      Gửi thông báo & mã QR ngân hàng cho Admin chuyển khoản · 2.000đ – 50.000.000đ/lần
                     </p>
                   </div>
                   <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3.5 rounded-lg border border-slate-200 tabular-nums">
@@ -2940,12 +2938,12 @@ export const TeamOwnerWorkspaceView: React.FC<TeamOwnerWorkspaceViewProps> = ({
                   <form onSubmit={handleRequestWithdrawal} className="space-y-3">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Số tiền muốn rút (2.000đ – 500.000đ)
+                        Số tiền muốn rút (2.000đ – 50.000.000đ)
                       </label>
                       <input
                         type="number"
                         min={2000}
-                        max={500000}
+                        max={50000000}
                         step={1}
                         required
                         value={wdAmount}
@@ -3023,7 +3021,7 @@ export const TeamOwnerWorkspaceView: React.FC<TeamOwnerWorkspaceViewProps> = ({
                       disabled={requestingWd}
                       className="w-full py-2.5 bg-zinc-950 hover:bg-emerald-700 disabled:bg-slate-400 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                     >
-                      {requestingWd ? 'Đang chuyển khoản PayOS...' : 'Rút tự động về ngân hàng'}
+                      {requestingWd ? 'Đang gửi yêu cầu...' : 'Gửi yêu cầu rút tiền về ngân hàng'}
                     </button>
                   </form>
                 </div>

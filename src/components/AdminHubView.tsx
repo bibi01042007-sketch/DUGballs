@@ -5,6 +5,7 @@ import {
   Award,
   Banknote,
   Ban,
+  Bell,
   CheckCircle2,
   Copy,
   QrCode,
@@ -56,7 +57,7 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
   shopProducts: liveShopProducts = [],
   onNotify,
 }) => {
-  const { isAdminUser, getIdToken } = useFirebase();
+  const { isAdminUser, getIdToken, refreshProfileFromServer } = useFirebase();
   const [tab, setTab] = useState<AdminTab>('users');
   const [data, setData] = useState<AdminHubOverview | null>(null);
   const [loading, setLoading] = useState(false);
@@ -88,11 +89,6 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
   const [copiedWebhook, setCopiedWebhook] = useState(false);
   const [testingPayos, setTestingPayos] = useState(false);
   const [payosTestResult, setPayosTestResult] = useState<{
-    status: string;
-    message: string;
-  } | null>(null);
-  const [testingPayout, setTestingPayout] = useState(false);
-  const [payoutTestResult, setPayoutTestResult] = useState<{
     status: string;
     message: string;
   } | null>(null);
@@ -274,7 +270,7 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
               : `Admin xử lý: ${status}`,
         }),
       });
-      const json = await res.json();
+      const json = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) {
         onNotify(json.error || 'Không thể xử lý yêu cầu rút tiền.', true);
         return;
@@ -289,7 +285,12 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
       if (qrWithdrawal?.id === withdrawalId) {
         setQrWithdrawal(null);
       }
-      void loadOverview();
+      await Promise.all([loadOverview(), refreshProfileFromServer()]);
+    } catch (err) {
+      onNotify(
+        err instanceof Error ? err.message : 'Lỗi kết nối khi xử lý yêu cầu rút tiền.',
+        true
+      );
     } finally {
       setProcessingWdId(null);
     }
@@ -534,6 +535,15 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
     return `${p.title} ${p.category} ${p.sellerName} ${p.area}`.toLowerCase().includes(q);
   });
 
+  const pendingWithdrawals = useMemo(
+    () => (data?.withdrawals || []).filter((w) => w.status === 'pending'),
+    [data?.withdrawals]
+  );
+  const pendingWithdrawalsTotal = useMemo(
+    () => pendingWithdrawals.reduce((sum, w) => sum + Number(w.amount || 0), 0),
+    [pendingWithdrawals]
+  );
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
@@ -601,6 +611,52 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
           </button>
         </div>
       </div>
+
+      {pendingWithdrawals.length > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
+              <Bell className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-sm font-extrabold text-amber-950">
+                Có {pendingWithdrawals.length} yêu cầu rút tiền đang chờ Admin chuyển khoản (Tổng{' '}
+                <span className="tabular-nums">{formatVND(pendingWithdrawalsTotal)}</span>)
+              </p>
+              <p className="text-xs text-amber-900">
+                Mới nhất: <span className="font-bold">{pendingWithdrawals[0].ownerName}</span> rút{' '}
+                <span className="font-bold tabular-nums">
+                  {formatVND(pendingWithdrawals[0].amount)}
+                </span>{' '}
+                về {pendingWithdrawals[0].bankName} (STK{' '}
+                <span className="font-mono font-semibold">
+                  {pendingWithdrawals[0].bankAccountNumber}
+                </span>
+                ). Quét mã QR ngân hàng để chuyển tiền rồi xác nhận đã chuyển.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setQrWithdrawal(pendingWithdrawals[0])}
+              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <QrCode className="w-4 h-4" />
+              Mở mã QR chuyển ngay
+            </button>
+            {tab !== 'finance' && (
+              <button
+                type="button"
+                onClick={() => setTab('finance')}
+                className="px-3.5 py-2 bg-white border border-amber-400 hover:bg-amber-100 text-amber-950 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Xem tất cả ({pendingWithdrawals.length})
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {tab === 'users' && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
@@ -1188,7 +1244,7 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
                             onClick={() => void handleProcessWithdrawal(w.id, 'rejected')}
                             className="px-3 py-1.5 border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 font-semibold rounded-lg cursor-pointer"
                           >
-                            Từ chối &amp; Hoàn ví
+                            {isBusy ? 'Đang xử lý...' : 'Từ chối & Hoàn ví'}
                           </button>
                         </>
                       ) : (
@@ -1501,12 +1557,7 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
                   : 'Đang chờ khai báo PAYOS_* trong Settings → Secrets.'}
               </p>
               <p>
-                • PayOS Payout (Chi hộ rút tiền tự động) —{' '}
-                {data?.payoutDedicatedKeys
-                  ? 'Đã cấu hình bộ khóa riêng (PAYOS_PAYOUT_*).'
-                  : data?.payoutConfigured
-                  ? 'Đang dùng chung khóa PAYOS_*. Nếu báo lỗi 401/601, hãy tạo Kênh chi hộ trên my.payos.vn và thêm PAYOS_PAYOUT_* vào Secrets.'
-                  : 'Chưa cấu hình PAYOS_PAYOUT_*.'}
+                • Rút tiền về ngân hàng — Gửi thông báo cho Admin và tạo mã VietQR ngân hàng để Admin quét chuyển khoản thủ công.
               </p>
               <p>
                 • VNPay / MoMo Sandbox —{' '}
@@ -1547,38 +1598,6 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
                   <RefreshCw className={`w-3.5 h-3.5 ${testingPayos ? 'animate-spin' : ''}`} />
                   {testingPayos ? 'Đang kiểm tra...' : 'Kiểm tra Kênh thu hộ PayOS'}
                 </button>
-
-                <button
-                  type="button"
-                  disabled={testingPayout}
-                  onClick={async () => {
-                    setTestingPayout(true);
-                    try {
-                      const token = await getIdToken();
-                      if (!token) return;
-                      const res = await fetch('/api/admin/payos-payout-test', {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${token}` },
-                      });
-                      const json = (await res.json()) as { status?: string; message?: string };
-                      setPayoutTestResult({
-                        status: json.status || 'unknown',
-                        message: json.message || 'Không rõ trạng thái.',
-                      });
-                    } catch {
-                      setPayoutTestResult({
-                        status: 'network_error',
-                        message: 'Không thể gọi API kiểm tra PayOS Payout.',
-                      });
-                    } finally {
-                      setTestingPayout(false);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-400 text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${testingPayout ? 'animate-spin' : ''}`} />
-                  {testingPayout ? 'Đang kiểm tra...' : 'Kiểm tra Kênh chi hộ PayOS Payout'}
-                </button>
               </div>
 
               {payosTestResult && (
@@ -1590,18 +1609,6 @@ export const AdminHubView: React.FC<AdminHubViewProps> = ({
                   }`}
                 >
                   {payosTestResult.message}
-                </div>
-              )}
-
-              {payoutTestResult && (
-                <div
-                  className={`p-3 rounded-lg border text-xs ${
-                    payoutTestResult.status === 'ok'
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                      : 'bg-amber-50 border-amber-200 text-amber-900'
-                  }`}
-                >
-                  {payoutTestResult.message}
                 </div>
               )}
             </div>

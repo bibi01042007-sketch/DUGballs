@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -9,7 +10,6 @@ import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore';
-import { APIError, PayOS } from '@payos/node';
 import QRCode from 'qrcode';
 import { resolveBankBin } from './src/data/vietnamBanks.ts';
 import {
@@ -19,6 +19,7 @@ import {
 } from './src/utils/feeCalculator.ts';
 import { registerSocialRoutes } from './src/server/socialRoutes.ts';
 import { registerUploadRoutes } from './src/server/uploadRoutes.ts';
+import { attachGameRoomServer } from './src/server/gameRooms.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -145,154 +146,37 @@ function getPayOSConfig() {
   return { clientId, apiKey, checksumKey, baseUrl, configured };
 }
 
-const AUTO_PAYOUT_MIN = 2000;
-const AUTO_PAYOUT_MAX = 500000;
-const AUTO_PAYOUT_DAILY_LIMIT = 2000000;
-const AUTO_PAYOUT_COOLDOWN_MS = 30000;
+const WITHDRAWAL_MIN = 2000;
+const WITHDRAWAL_MAX = 50000000;
+const WITHDRAWAL_DAILY_LIMIT = 100000000;
+const WITHDRAWAL_COOLDOWN_MS = 30000;
 
-function getPayOSPayoutConfig() {
-  const dedicatedClientId = (process.env.PAYOS_PAYOUT_CLIENT_ID || '').trim();
-  const dedicatedApiKey = (process.env.PAYOS_PAYOUT_API_KEY || '').trim();
-  const dedicatedChecksum = (process.env.PAYOS_PAYOUT_CHECKSUM_KEY || '').trim();
-  const dedicated = Boolean(dedicatedClientId && dedicatedApiKey && dedicatedChecksum);
-
-  const clientId = dedicatedClientId || (process.env.PAYOS_CLIENT_ID || '').trim();
-  const apiKey = dedicatedApiKey || (process.env.PAYOS_API_KEY || '').trim();
-  const checksumKey = dedicatedChecksum || (process.env.PAYOS_CHECKSUM_KEY || '').trim();
-  const baseUrl = (process.env.PAYOS_API_BASE_URL || 'https://api-merchant.payos.vn').replace(
-    /\/+$/,
-    ''
-  );
-  const configured = Boolean(clientId && apiKey && checksumKey);
-  return { clientId, apiKey, checksumKey, baseUrl, configured, dedicated };
-}
-
-function createPayOSPayoutClient() {
-  const cfg = getPayOSPayoutConfig();
-  if (!cfg.configured) return null;
-  return new PayOS({
-    clientId: cfg.clientId,
-    apiKey: cfg.apiKey,
-    checksumKey: cfg.checksumKey,
-    baseURL: cfg.baseUrl,
-    maxRetries: 1,
-    timeout: 15000,
-  });
-}
-
-function extractPayoutIdFromNote(note?: string): string | null {
-  if (!note) return null;
-  const m = note.match(/PayOS Payout #([a-zA-Z0-9_\-]+)/);
-  return m ? m[1] : null;
-}
-
-function formatPayOSPayoutErrorMessage(err: unknown): {
-  status: number;
-  code: string;
-  message: string;
-} {
-  if (err instanceof APIError) {
-    const rawMsg = String(err.message || '').trim();
-    const errCode = String(err.code || err.status || 'PAYOS_PAYOUT_ERROR');
-    if (err.status === 401 || err.status === 403 || errCode === '601') {
-      return {
-        status: 502,
-        code: 'PAYOS_PAYOUT_NOT_ENABLED',
-        message:
-          `PayOS từ chối lệnh chi hộ (${rawMsg || errCode}). Vui lòng kích hoạt Kênh chi hộ (Payout) trên my.payos.vn và cấu hình PAYOS_PAYOUT_CLIENT_ID / PAYOS_PAYOUT_API_KEY / PAYOS_PAYOUT_CHECKSUM_KEY trong biến môi trường server. Số tiền đã được hoàn lại ví của bạn.`,
-      };
-    }
-    return {
-      status: 502,
-      code: 'PAYOS_PAYOUT_FAILED',
-      message: `PayOS Payout báo lỗi (${errCode}): ${rawMsg || 'Không thể chuyển khoản tự động lúc này'}. Số tiền đã được hoàn lại ví của bạn.`,
-    };
-  }
-  const msg = err instanceof Error ? err.message : String(err);
-  return {
-    status: 502,
-    code: 'PAYOS_PAYOUT_FAILED',
-    message: `Không thể kết nối PayOS Payout (${msg}). Số tiền đã được hoàn lại ví của bạn.`,
-  };
-}
-
-async function refundWithdrawalAtomically(
-  uid: string,
-  wId: string,
-  txId: string,
-  amount: number,
-  reason: string
-): Promise<number> {
-  return adminDb.runTransaction(async (tx) => {
-    const wRef = adminDb.collection('withdrawals').doc(wId);
-    const txRef = adminDb.collection('wallet_transactions').doc(txId);
-    const walletRef = adminDb.collection('wallets').doc(uid);
-    const userRef = adminDb.collection('users').doc(uid);
-
-    const [wSnap, txSnap, owSnap, ouSnap] = await Promise.all([
-      tx.get(wRef),
-      tx.get(txRef),
-      tx.get(walletRef),
-      tx.get(userRef),
+async function resolveAllAdminUids(): Promise<string[]> {
+  const uidSet = new Set<string>();
+  try {
+    const [adminsSnap, roleAdminsSnap] = await Promise.all([
+      adminDb.collection('admins').get(),
+      adminDb.collection('users').where('role', '==', 'ADMIN').get(),
     ]);
-
-    const currentStatus = String(wSnap.data()?.status || '');
-    if (currentStatus === 'rejected') {
-      return owSnap.exists ? Number(owSnap.data()?.availableBalance || 0) : 0;
-    }
-
-    const before = owSnap.exists ? Number(owSnap.data()?.availableBalance || 0) : 0;
-    const after = before + amount;
-
-    if (wSnap.exists) {
-      tx.update(wRef, {
-        status: 'rejected',
-        adminNote: reason.slice(0, 300),
-        processedAt: FieldValue.serverTimestamp(),
-      });
-    }
-    if (txSnap.exists) {
-      tx.update(txRef, { status: 'failed' });
-    }
-    if (owSnap.exists) {
-      tx.update(walletRef, {
-        availableBalance: after,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    } else {
-      tx.set(walletRef, {
-        uid,
-        availableBalance: after,
-        pendingBalance: 0,
-        totalEarned: 0,
-        totalSpent: 0,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-    if (ouSnap.exists) {
-      tx.update(userRef, {
-        walletBalance: after,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-    }
-
-    const suffix = Math.floor(100 + Math.random() * 900);
-    tx.set(adminDb.collection('wallet_transactions').doc(`tx-wd-rb-${Date.now()}-${suffix}`), {
-      uid,
-      type: 'refund',
-      title: `Hoàn tiền do chi hộ tự động thất bại (#${wId})`.slice(0, 140),
-      amount,
-      status: 'refunded',
-      balanceBefore: before,
-      balanceAfter: after,
-      createdAt: FieldValue.serverTimestamp(),
+    adminsSnap.docs.forEach((d) => {
+      if (d.id) uidSet.add(d.id);
     });
-
-    return after;
-  });
+    roleAdminsSnap.docs.forEach((d) => {
+      if (d.id) uidSet.add(d.id);
+    });
+    for (const email of ADMIN_EMAIL_SET) {
+      const emailSnap = await adminDb.collection('users').where('email', '==', email).limit(5).get();
+      emailSnap.docs.forEach((d) => {
+        if (d.id) uidSet.add(d.id);
+      });
+    }
+  } catch {
+    // Non-fatal fallback
+  }
+  return Array.from(uidSet);
 }
 
-async function executeAutoPayOSPayout(params: {
+async function createManualAdminWithdrawalRequest(params: {
   uid: string;
   fallbackDisplayName: string;
   amount: number;
@@ -315,15 +199,13 @@ async function executeAutoPayOSPayout(params: {
 
   const bankBin = resolveBankBin(bankBinInput || '') || resolveBankBin(bankName);
   if (!bankBin) {
-    throw Object.assign(new Error('Không xác định được mã BIN ngân hàng nhận. Vui lòng chọn ngân hàng từ danh sách.'), {
-      httpStatus: 400,
-    });
+    throw Object.assign(
+      new Error('Không xác định được mã BIN ngân hàng nhận. Vui lòng chọn ngân hàng từ danh sách.'),
+      { httpStatus: 400 }
+    );
   }
 
-  const payosClient = createPayOSPayoutClient();
-  const isAutoPayoutEnabled = Boolean(payosClient);
-
-  // Enforce daily auto-payout cap & cooldown outside transaction before creating hold
+  // Enforce daily withdrawal cap & cooldown outside transaction before creating hold
   const recentSnap = await adminDb
     .collection('withdrawals')
     .where('ownerUid', '==', uid)
@@ -333,11 +215,10 @@ async function executeAutoPayOSPayout(params: {
   let dailyUsed = 0;
   for (const d of recentSnap.docs) {
     const wd = d.data() || {};
-    const createdMs =
-      wd.createdAt instanceof Timestamp ? wd.createdAt.toMillis() : 0;
-    if (createdMs > 0 && nowMs - createdMs < AUTO_PAYOUT_COOLDOWN_MS && wd.status !== 'rejected') {
+    const createdMs = wd.createdAt instanceof Timestamp ? wd.createdAt.toMillis() : 0;
+    if (createdMs > 0 && nowMs - createdMs < WITHDRAWAL_COOLDOWN_MS && wd.status !== 'rejected') {
       throw Object.assign(
-        new Error('Bạn vừa gửi lệnh rút tiền. Vui lòng đợi 30 giây trước khi gửi lệnh tiếp theo.'),
+        new Error('Bạn vừa gửi yêu cầu rút tiền. Vui lòng đợi 30 giây trước khi gửi yêu cầu tiếp theo.'),
         { httpStatus: 429 }
       );
     }
@@ -348,17 +229,16 @@ async function executeAutoPayOSPayout(params: {
       dailyUsed += Number(wd.amount || 0);
     }
   }
-  if (dailyUsed + amount > AUTO_PAYOUT_DAILY_LIMIT) {
-    const remaining = Math.max(0, AUTO_PAYOUT_DAILY_LIMIT - dailyUsed);
+  if (dailyUsed + amount > WITHDRAWAL_DAILY_LIMIT) {
+    const remaining = Math.max(0, WITHDRAWAL_DAILY_LIMIT - dailyUsed);
     throw Object.assign(
       new Error(
-        `Vượt hạn mức rút tự động 24 giờ (${AUTO_PAYOUT_DAILY_LIMIT.toLocaleString('vi-VN')} đ/ngày). Hạn mức còn lại hôm nay: ${remaining.toLocaleString('vi-VN')} đ.`
+        `Vượt hạn mức rút tiền 24 giờ (${WITHDRAWAL_DAILY_LIMIT.toLocaleString('vi-VN')} đ/ngày). Hạn mức còn lại hôm nay: ${remaining.toLocaleString('vi-VN')} đ.`
       ),
       { httpStatus: 400 }
     );
   }
 
-  // Phase A: Atomic pre-payout balance hold
   const suffix = Math.floor(100 + Math.random() * 900);
   const wId = `wd-${Date.now()}-${suffix}`;
   const txId = `tx-wd-${Date.now()}-${suffix}`;
@@ -382,12 +262,14 @@ async function executeAutoPayOSPayout(params: {
 
     const avail = wSnap.exists ? Number(wSnap.data()?.availableBalance || 0) : 0;
     if (avail < amount) {
-      throw Object.assign(new Error('Số dư khả dụng không đủ để thực hiện lệnh rút.'), {
+      throw Object.assign(new Error('Số dư khả dụng không đủ để thực hiện yêu cầu rút tiền.'), {
         httpStatus: 400,
       });
     }
 
     const nextAvail = avail - amount;
+    const ownerName = String(uData.displayName || fallbackDisplayName || 'Thành viên').slice(0, 80);
+
     tx.update(walletRef, {
       availableBalance: nextAvail,
       updatedAt: FieldValue.serverTimestamp(),
@@ -401,23 +283,21 @@ async function executeAutoPayOSPayout(params: {
 
     tx.set(adminDb.collection('withdrawals').doc(wId), {
       ownerUid: uid,
-      ownerName: String(uData.displayName || fallbackDisplayName || 'Thành viên').slice(0, 80),
+      ownerName,
       amount,
       bankName,
       bankBin,
       bankAccountNumber,
       accountHolderName,
       status: 'pending',
-      adminNote: isAutoPayoutEnabled
-        ? `Đang gọi PayOS Payout tự động (BIN ${bankBin})...`
-        : `Chờ Admin quét mã QR ngân hàng chuyển khoản (BIN ${bankBin}).`,
+      adminNote: `Chờ Admin quét mã QR ngân hàng chuyển khoản (BIN ${bankBin}).`,
       createdAt: FieldValue.serverTimestamp(),
     });
 
     tx.set(adminDb.collection('wallet_transactions').doc(txId), {
       uid,
       type: 'withdrawal',
-      title: `${isAutoPayoutEnabled ? 'Rút tự động' : 'Yêu cầu rút tiền'} về ${bankName} (${bankAccountNumber})`.slice(0, 140),
+      title: `Yêu cầu rút tiền về ${bankName} (${bankAccountNumber})`.slice(0, 140),
       amount: -amount,
       status: 'pending',
       balanceBefore: avail,
@@ -425,109 +305,45 @@ async function executeAutoPayOSPayout(params: {
       createdAt: FieldValue.serverTimestamp(),
     });
 
-    return { availableBalance: nextAvail };
+    tx.set(adminDb.collection('notifications').doc(), {
+      recipientUid: uid,
+      title: 'Đã gửi yêu cầu rút tiền',
+      message: `Yêu cầu rút ${amount.toLocaleString('vi-VN')} đ về ${bankName} (${bankAccountNumber}) đã được gửi tới Admin để chuyển khoản.`,
+      type: 'withdrawal_updated',
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return { availableBalance: nextAvail, ownerName };
   });
 
-  // If PayOS Payout API keys are not configured, keep withdrawal in pending status for Admin VietQR manual transfer
-  if (!payosClient) {
-    return {
-      withdrawalId: wId,
-      payoutId: null,
-      status: 'pending' as const,
-      approvalState: 'PENDING_ADMIN_TRANSFER',
-      txState: 'PENDING',
-      availableBalance: holdResult.availableBalance,
-      dailyRemaining: Math.max(0, AUTO_PAYOUT_DAILY_LIMIT - (dailyUsed + amount)),
-      note: `Đã gửi yêu cầu rút ${amount.toLocaleString('vi-VN')} đ về ${bankName}. Admin sẽ quét mã QR ngân hàng và chuyển khoản cho bạn.`,
-    };
-  }
-
-  // Phase B: Call PayOS Payouts API (with wId as x-idempotency-key)
-  try {
-    const cleanDesc = `Rut vi FMH ${wId.slice(-8)}`.slice(0, 25);
-    const payout = await payosClient.payouts.create(
-      {
-        referenceId: wId,
-        amount,
-        description: cleanDesc,
-        toBin: bankBin,
-        toAccountNumber: bankAccountNumber.replace(/\s+/g, ''),
-        category: ['withdrawal'],
-      },
-      wId
-    );
-
-    const firstTx = payout.transactions?.[0];
-    const txState = String(firstTx?.state || '');
-    const approvalState = String(payout.approvalState || '');
-
-    if (
-      ['FAILED', 'CANCELLED', 'REJECTED'].includes(approvalState) ||
-      ['FAILED', 'CANCELLED', 'REVERSED'].includes(txState)
-    ) {
-      const failReason =
-        firstTx?.errorMessage ||
-        firstTx?.errorCode ||
-        `PayOS Payout trả trạng thái ${approvalState}/${txState}`;
-      const refundedBal = await refundWithdrawalAtomically(uid, wId, txId, amount, failReason);
-      throw Object.assign(
-        new Error(`Chi hộ tự động thất bại: ${failReason}. Số tiền đã được hoàn lại ví.`),
-        { httpStatus: 502, availableBalance: refundedBal }
-      );
-    }
-
-    const isSucceeded = approvalState === 'COMPLETED' || txState === 'SUCCEEDED';
-    const nextStatus = isSucceeded ? 'paid' : 'approved';
-    const refPart = firstTx?.reference ? ` · Ref: ${firstTx.reference}` : '';
-    const noteText = isSucceeded
-      ? `Đã tự động chuyển khoản qua PayOS Payout #${payout.id}${refPart}`
-      : `Đang xử lý tự động PayOS Payout #${payout.id} (${approvalState})`;
-
-    await adminDb.runTransaction(async (tx) => {
-      const wRef = adminDb.collection('withdrawals').doc(wId);
-      const txRef = adminDb.collection('wallet_transactions').doc(txId);
-      tx.update(wRef, {
-        status: nextStatus,
-        adminNote: noteText.slice(0, 300),
-        processedAt: FieldValue.serverTimestamp(),
-      });
-      if (isSucceeded) {
-        tx.update(txRef, { status: 'completed' });
-      }
-      tx.set(adminDb.collection('notifications').doc(), {
-        recipientUid: uid,
-        title: isSucceeded
-          ? 'Đã chuyển tiền tự động về ngân hàng'
-          : 'Lệnh rút tự động đã gửi tới ngân hàng',
-        message: `${noteText} · Số tiền: ${amount.toLocaleString('vi-VN')} đ.`,
+  // Notify all Admin accounts so they immediately see the alert & open the VietQR bank transfer modal
+  const adminUids = await resolveAllAdminUids();
+  if (adminUids.length > 0) {
+    const batch = adminDb.batch();
+    for (const adminUid of adminUids) {
+      if (adminUid === uid) continue;
+      batch.set(adminDb.collection('notifications').doc(), {
+        recipientUid: adminUid,
+        title: `Yêu cầu rút tiền mới: ${amount.toLocaleString('vi-VN')} đ`,
+        message: `${holdResult.ownerName} yêu cầu rút ${amount.toLocaleString('vi-VN')} đ về ${bankName} (STK: ${bankAccountNumber} · ${accountHolderName}). Mở Quản trị → Giao dịch & Rút tiền để quét mã QR chuyển khoản.`.slice(0, 300),
         type: 'withdrawal_updated',
         read: false,
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       });
-    });
-
-    return {
-      withdrawalId: wId,
-      payoutId: payout.id,
-      status: nextStatus,
-      approvalState,
-      txState,
-      availableBalance: holdResult.availableBalance,
-      dailyRemaining: Math.max(0, AUTO_PAYOUT_DAILY_LIMIT - (dailyUsed + amount)),
-      note: noteText,
-    };
-  } catch (err) {
-    if ((err as { httpStatus?: number })?.httpStatus) {
-      throw err;
     }
-    const formatted = formatPayOSPayoutErrorMessage(err);
-    await refundWithdrawalAtomically(uid, wId, txId, amount, formatted.message);
-    throw Object.assign(new Error(formatted.message), {
-      httpStatus: formatted.status,
-      code: formatted.code,
-    });
+    await batch.commit().catch(() => {});
   }
+
+  return {
+    withdrawalId: wId,
+    status: 'pending' as const,
+    availableBalance: holdResult.availableBalance,
+    dailyRemaining: Math.max(0, WITHDRAWAL_DAILY_LIMIT - (dailyUsed + amount)),
+    note: `Đã gửi yêu cầu rút ${amount.toLocaleString('vi-VN')} đ về ${bankName}. Admin đã nhận thông báo kèm mã QR ngân hàng để chuyển khoản cho bạn.`,
+  };
 }
 
 function buildPayOSGatewayErrorResponse(payosJson?: { code?: string; desc?: string }) {
@@ -1552,15 +1368,12 @@ async function startServer() {
 
   app.get('/api/wallet/config-status', async (_req, res) => {
     const payos = getPayOSConfig();
-    const payoutCfg = getPayOSPayoutConfig();
     const settings = await getPlatformSettings();
     res.json({
       payosConfigured: payos.configured,
-      payoutConfigured: payoutCfg.configured,
-      payoutDedicatedKeys: payoutCfg.dedicated,
-      autoPayoutMin: AUTO_PAYOUT_MIN,
-      autoPayoutMax: AUTO_PAYOUT_MAX,
-      autoPayoutDailyLimit: AUTO_PAYOUT_DAILY_LIMIT,
+      withdrawalMin: WITHDRAWAL_MIN,
+      withdrawalMax: WITHDRAWAL_MAX,
+      withdrawalDailyLimit: WITHDRAWAL_DAILY_LIMIT,
       sandboxModeEnabled: settings.sandboxModeEnabled,
       platformFeePercent: settings.platformFeePercent,
       teamCreationFee: settings.teamCreationFee,
@@ -4690,7 +4503,7 @@ async function startServer() {
     }
   });
 
-  // General Wallet Withdrawal — Automatic PayOS Payout (for any non-banned authenticated user)
+  // General Wallet Withdrawal — Manual Admin VietQR Bank Transfer Request
   app.post('/api/wallet/withdrawals', requireAuth, async (req: AuthenticatedRequest, res) => {
     const authUser = req.authUser!;
     const amount = Number(req.body?.amount);
@@ -4699,9 +4512,9 @@ async function startServer() {
     const bankAccountNumber = String(req.body?.bankAccountNumber || '').trim().slice(0, 32);
     const accountHolderName = String(req.body?.accountHolderName || '').trim().slice(0, 80);
 
-    if (!Number.isInteger(amount) || amount < AUTO_PAYOUT_MIN || amount > AUTO_PAYOUT_MAX) {
+    if (!Number.isInteger(amount) || amount < WITHDRAWAL_MIN || amount > WITHDRAWAL_MAX) {
       res.status(400).json({
-        error: `Số tiền rút tự động hợp lệ từ ${AUTO_PAYOUT_MIN.toLocaleString('vi-VN')} đ đến ${AUTO_PAYOUT_MAX.toLocaleString('vi-VN')} đ mỗi lần.`,
+        error: `Số tiền rút hợp lệ từ ${WITHDRAWAL_MIN.toLocaleString('vi-VN')} đ đến ${WITHDRAWAL_MAX.toLocaleString('vi-VN')} đ mỗi lần.`,
       });
       return;
     }
@@ -4718,7 +4531,7 @@ async function startServer() {
     }
 
     try {
-      const result = await executeAutoPayOSPayout({
+      const result = await createManualAdminWithdrawalRequest({
         uid: authUser.uid,
         fallbackDisplayName: authUser.name || 'Thành viên',
         amount,
@@ -4735,113 +4548,9 @@ async function startServer() {
         res.status(httpStatus).json({ code: errCode, error: err.message });
         return;
       }
-      handleBackendError(res, err, 'Không thể thực hiện rút tiền tự động qua PayOS Payout.');
+      handleBackendError(res, err, 'Không thể gửi yêu cầu rút tiền lúc này.');
     }
   });
-
-  // Sync live PayOS Payout status for a withdrawal currently in PROCESSING / APPROVED state
-  app.post(
-    '/api/wallet/withdrawals/:withdrawalId/sync-payout',
-    requireAuth,
-    async (req: AuthenticatedRequest, res) => {
-      const authUser = req.authUser!;
-      const withdrawalId = String(req.params.withdrawalId || '');
-      if (!isValidSafeId(withdrawalId)) {
-        res.status(400).json({ error: 'Mã yêu cầu rút tiền không hợp lệ.' });
-        return;
-      }
-
-      const payosClient = createPayOSPayoutClient();
-      if (!payosClient) {
-        res.status(503).json({ error: 'PayOS Payout chưa được cấu hình.' });
-        return;
-      }
-
-      try {
-        const wRef = adminDb.collection('withdrawals').doc(withdrawalId);
-        const wSnap = await wRef.get();
-        if (!wSnap.exists) {
-          res.status(404).json({ error: 'Không tìm thấy lệnh rút tiền.' });
-          return;
-        }
-        const wd = wSnap.data() || {};
-        const isAdmin = await isAdminDecodedUser(authUser);
-        if (String(wd.ownerUid || '') !== authUser.uid && !isAdmin) {
-          res.status(403).json({ error: 'Bạn không có quyền kiểm tra lệnh rút tiền này.' });
-          return;
-        }
-
-        const payoutId = extractPayoutIdFromNote(String(wd.adminNote || ''));
-        if (!payoutId) {
-          res.status(400).json({ error: 'Lệnh rút này chưa gắn mã PayOS Payout.' });
-          return;
-        }
-
-        const payout = await payosClient.payouts.get(payoutId);
-        const firstTx = payout.transactions?.[0];
-        const txState = String(firstTx?.state || '');
-        const approvalState = String(payout.approvalState || '');
-
-        if (approvalState === 'COMPLETED' || txState === 'SUCCEEDED') {
-          const refPart = firstTx?.reference ? ` · Ref: ${firstTx.reference}` : '';
-          await wRef.update({
-            status: 'paid',
-            adminNote: `Đã tự động chuyển khoản qua PayOS Payout #${payout.id}${refPart}`.slice(0, 300),
-            processedAt: FieldValue.serverTimestamp(),
-          });
-          res.json({ ok: true, status: 'paid', approvalState, txState });
-          return;
-        }
-
-        if (
-          ['FAILED', 'CANCELLED', 'REJECTED'].includes(approvalState) ||
-          ['FAILED', 'CANCELLED', 'REVERSED'].includes(txState)
-        ) {
-          const failMsg =
-            firstTx?.errorMessage || firstTx?.errorCode || `${approvalState}/${txState}`;
-          await adminDb.runTransaction(async (tx) => {
-            const freshSnap = await tx.get(wRef);
-            if (!freshSnap.exists || freshSnap.data()?.status === 'rejected') return;
-            const ownerUid = String(wd.ownerUid || '');
-            const amt = Number(wd.amount || 0);
-            const walletRef = adminDb.collection('wallets').doc(ownerUid);
-            const userRef = adminDb.collection('users').doc(ownerUid);
-            const [owSnap, ouSnap] = await Promise.all([tx.get(walletRef), tx.get(userRef)]);
-            const before = owSnap.exists ? Number(owSnap.data()?.availableBalance || 0) : 0;
-            const after = before + amt;
-            tx.update(wRef, {
-              status: 'rejected',
-              adminNote: `PayOS Payout thất bại (${failMsg}) · Đã hoàn ví`.slice(0, 300),
-              processedAt: FieldValue.serverTimestamp(),
-            });
-            if (owSnap.exists) {
-              tx.update(walletRef, { availableBalance: after, updatedAt: FieldValue.serverTimestamp() });
-            }
-            if (ouSnap.exists) {
-              tx.update(userRef, { walletBalance: after, updatedAt: FieldValue.serverTimestamp() });
-            }
-            const suffix = Math.floor(100 + Math.random() * 900);
-            tx.set(adminDb.collection('wallet_transactions').doc(`tx-wd-sync-${Date.now()}-${suffix}`), {
-              uid: ownerUid,
-              type: 'refund',
-              title: `Hoàn tiền lệnh PayOS Payout thất bại (#${withdrawalId})`.slice(0, 140),
-              amount: amt,
-              status: 'refunded',
-              balanceBefore: before,
-              balanceAfter: after,
-              createdAt: FieldValue.serverTimestamp(),
-            });
-          });
-          res.json({ ok: true, status: 'rejected', approvalState, txState });
-          return;
-        }
-
-        res.json({ ok: true, status: String(wd.status || 'approved'), approvalState, txState });
-      } catch (err) {
-        handleBackendError(res, err, 'Không thể đồng bộ trạng thái PayOS Payout.');
-      }
-    }
-  );
 
   // Cancel user's own pending withdrawal & refund atomically
   app.post(
@@ -6393,7 +6102,7 @@ async function startServer() {
     }
   });
 
-  // Team Owner requests an automatic PayOS Payout withdrawal
+  // Team Owner requests a bank withdrawal (Admin transfers via VietQR)
   app.post('/api/owner/withdrawals', requireAuth, async (req: AuthenticatedRequest, res) => {
     const authUser = req.authUser!;
     const amount = Number(req.body?.amount);
@@ -6402,9 +6111,9 @@ async function startServer() {
     const bankAccountNumber = String(req.body?.bankAccountNumber || '').trim().slice(0, 32);
     const accountHolderName = String(req.body?.accountHolderName || '').trim().slice(0, 80);
 
-    if (!Number.isInteger(amount) || amount < AUTO_PAYOUT_MIN || amount > AUTO_PAYOUT_MAX) {
+    if (!Number.isInteger(amount) || amount < WITHDRAWAL_MIN || amount > WITHDRAWAL_MAX) {
       res.status(400).json({
-        error: `Số tiền rút tự động hợp lệ từ ${AUTO_PAYOUT_MIN.toLocaleString('vi-VN')} đ đến ${AUTO_PAYOUT_MAX.toLocaleString('vi-VN')} đ mỗi lần.`,
+        error: `Số tiền rút hợp lệ từ ${WITHDRAWAL_MIN.toLocaleString('vi-VN')} đ đến ${WITHDRAWAL_MAX.toLocaleString('vi-VN')} đ mỗi lần.`,
       });
       return;
     }
@@ -6421,7 +6130,7 @@ async function startServer() {
     }
 
     try {
-      const result = await executeAutoPayOSPayout({
+      const result = await createManualAdminWithdrawalRequest({
         uid: authUser.uid,
         fallbackDisplayName: authUser.name || 'Chủ đội',
         amount,
@@ -6439,7 +6148,7 @@ async function startServer() {
         res.status(httpStatus).json({ code: errCode, error: err.message });
         return;
       }
-      handleBackendError(res, err, 'Không thể tạo yêu cầu rút tiền tự động.');
+      handleBackendError(res, err, 'Không thể tạo yêu cầu rút tiền lúc này.');
     }
   });
 
@@ -6822,11 +6531,8 @@ async function startServer() {
           .slice(0, 60),
       };
 
-      const payoutCfg = getPayOSPayoutConfig();
       res.json({
         payosConfigured: getPayOSConfig().configured,
-        payoutConfigured: payoutCfg.configured,
-        payoutDedicatedKeys: payoutCfg.dedicated,
         settings,
         users,
         teams,
@@ -7202,61 +6908,6 @@ async function startServer() {
     }
   });
 
-  app.post('/api/admin/payos-payout-test', requireAdmin, async (_req, res) => {
-    const payoutCfg = getPayOSPayoutConfig();
-    if (!payoutCfg.configured) {
-      res.json({
-        configured: false,
-        status: 'unconfigured',
-        message:
-          'Chưa khai báo PAYOS_PAYOUT_CLIENT_ID / PAYOS_PAYOUT_API_KEY / PAYOS_PAYOUT_CHECKSUM_KEY (hoặc PAYOS_*) trong Secrets.',
-      });
-      return;
-    }
-
-    const client = createPayOSPayoutClient();
-    if (!client) {
-      res.json({
-        configured: false,
-        status: 'unconfigured',
-        message: 'Không khởi tạo được PayOS Payout client.',
-      });
-      return;
-    }
-
-    try {
-      const bal = await client.payoutsAccount.balance();
-      res.json({
-        configured: true,
-        dedicatedKeys: payoutCfg.dedicated,
-        status: 'ok',
-        accountNumber: bal.accountNumber,
-        accountName: bal.accountName,
-        balance: Number(bal.balance || 0),
-        message: `Kết nối Kênh chi hộ PayOS Payout thành công (${bal.accountName} · Số dư chi hộ: ${Number(bal.balance || 0).toLocaleString('vi-VN')} đ).`,
-      });
-    } catch (err) {
-      if (err instanceof APIError) {
-        res.json({
-          configured: true,
-          dedicatedKeys: payoutCfg.dedicated,
-          status: err.status === 401 || err.status === 403 || err.code === '601' ? 'auth_error' : 'api_error',
-          payosCode: String(err.code || err.status || ''),
-          message:
-            err.status === 401 || err.status === 403 || err.code === '601'
-              ? `PayOS Payout báo: "${err.message}". Bạn cần tạo Kênh chi hộ (Payout) trên my.payos.vn và thêm bộ khóa PAYOS_PAYOUT_CLIENT_ID, PAYOS_PAYOUT_API_KEY, PAYOS_PAYOUT_CHECKSUM_KEY vào .env / Secrets.`
-              : `PayOS Payout phản hồi lỗi: ${err.message}`,
-        });
-        return;
-      }
-      res.json({
-        configured: true,
-        status: 'network_error',
-        message: 'Không thể kết nối tới PayOS Payout API lúc này.',
-      });
-    }
-  });
-
   app.post('/api/admin/users/:targetUid/manage', requireAdmin, async (req: AuthenticatedRequest, res) => {
     const targetUid = String(req.params.targetUid || '');
     const role = req.body?.role ? String(req.body.role) : undefined;
@@ -7316,6 +6967,19 @@ async function startServer() {
 
           const ownerUid = String(wd.ownerUid || '');
           const amount = Number(wd.amount || 0);
+          const shouldRefund = status === 'rejected' && isValidSafeId(ownerUid) && amount > 0;
+
+          // Firestore requires ALL reads (tx.get) to complete BEFORE any writes (tx.update / tx.set)
+          let walletRef: FirebaseFirestore.DocumentReference | null = null;
+          let userRef: FirebaseFirestore.DocumentReference | null = null;
+          let owSnap: FirebaseFirestore.DocumentSnapshot | null = null;
+          let ouSnap: FirebaseFirestore.DocumentSnapshot | null = null;
+
+          if (shouldRefund) {
+            walletRef = adminDb.collection('wallets').doc(ownerUid);
+            userRef = adminDb.collection('users').doc(ownerUid);
+            [owSnap, ouSnap] = await Promise.all([tx.get(walletRef), tx.get(userRef)]);
+          }
 
           tx.update(wRef, {
             status,
@@ -7323,32 +6987,47 @@ async function startServer() {
             processedAt: FieldValue.serverTimestamp(),
           });
 
-          if (status === 'rejected' && isValidSafeId(ownerUid) && amount > 0) {
-            const walletRef = adminDb.collection('wallets').doc(ownerUid);
-            const userRef = adminDb.collection('users').doc(ownerUid);
-            const [owSnap, ouSnap] = await Promise.all([tx.get(walletRef), tx.get(userRef)]);
-            const before = owSnap.exists ? Number(owSnap.data()?.availableBalance || 0) : 0;
+          if (shouldRefund && walletRef && userRef) {
+            const before = owSnap && owSnap.exists ? Number(owSnap.data()?.availableBalance || 0) : 0;
             const after = before + amount;
-            tx.update(walletRef, {
-              availableBalance: after,
-              updatedAt: FieldValue.serverTimestamp(),
-            });
-            if (ouSnap.exists) {
+            if (owSnap && owSnap.exists) {
+              tx.update(walletRef, {
+                availableBalance: after,
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            } else {
+              tx.set(walletRef, {
+                uid: ownerUid,
+                availableBalance: after,
+                pendingBalance: 0,
+                totalEarned: 0,
+                totalSpent: 0,
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+            }
+            if (ouSnap && ouSnap.exists) {
               tx.update(userRef, {
                 walletBalance: after,
                 updatedAt: FieldValue.serverTimestamp(),
               });
             }
-            tx.set(adminDb.collection('wallet_transactions').doc(`tx-wd-rej-${Date.now()}`), {
-              uid: ownerUid,
-              type: 'refund',
-              title: `Hoàn lại lệnh rút tiền bị từ chối: ${adminNote || 'Kiểm tra lại STK'}`.slice(0, 140),
-              amount,
-              status: 'refunded',
-              balanceBefore: before,
-              balanceAfter: after,
-              createdAt: FieldValue.serverTimestamp(),
-            });
+            const suffix = Math.floor(100 + Math.random() * 900);
+            tx.set(
+              adminDb.collection('wallet_transactions').doc(`tx-wd-rej-${Date.now()}-${suffix}`),
+              {
+                uid: ownerUid,
+                type: 'refund',
+                title: `Hoàn lại lệnh rút tiền bị từ chối: ${adminNote || 'Kiểm tra lại STK'}`.slice(
+                  0,
+                  140
+                ),
+                amount,
+                status: 'refunded',
+                balanceBefore: before,
+                balanceAfter: after,
+                createdAt: FieldValue.serverTimestamp(),
+              }
+            );
           }
 
           if (isValidSafeId(ownerUid)) {
@@ -7375,6 +7054,10 @@ async function startServer() {
         res.json({ ok: true });
       } catch (err) {
         const code = err instanceof Error ? err.message : '';
+        if (code === 'NOT_FOUND') {
+          res.status(404).json({ error: 'Không tìm thấy yêu cầu rút tiền.' });
+          return;
+        }
         if (code === 'ALREADY_FINALIZED') {
           res.status(400).json({ error: 'Lệnh rút tiền đã được hoàn tất trước đó.' });
           return;
@@ -10617,7 +10300,13 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
+  const httpServer = createHttpServer(app);
+  attachGameRoomServer(httpServer, app, {
+    adminDb,
+    requireAuth,
+  });
+
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Football Match Hub server listening on http://0.0.0.0:${port}`);
   });
 }

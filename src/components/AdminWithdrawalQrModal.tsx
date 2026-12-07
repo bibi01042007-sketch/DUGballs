@@ -361,7 +361,7 @@ export const AdminWithdrawalQrModal: React.FC<AdminWithdrawalQrModalProps> = ({
                   onClick={() => void onReject(withdrawal.id)}
                   className="px-3.5 py-2 border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-50 text-xs font-bold rounded-lg cursor-pointer"
                 >
-                  Từ chối &amp; Hoàn ví
+                  {processing ? 'Đang xử lý...' : 'Từ chối & Hoàn ví'}
                 </button>
                 <button
                   type="button"
