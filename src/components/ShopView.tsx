@@ -25,7 +25,6 @@ import {
   HUB_IMAGES,
   SHOP_CATEGORIES,
   SHOP_IMAGE_PRESETS,
-  SHOWCASE_SHOP_PRODUCTS,
   formatVND,
 } from '../data/hubAssets';
 import {
@@ -117,12 +116,9 @@ export const ShopView: React.FC<ShopViewProps> = ({
   const [confirmDeleteProductId, setConfirmDeleteProductId] = useState<string | null>(null);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
 
-  const isShowcaseMode = products.length === 0;
-  const displayProducts = isShowcaseMode ? SHOWCASE_SHOP_PRODUCTS : products;
-
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return displayProducts.filter((p) => {
+    return products.filter((p) => {
       if (selectedCategory && p.category !== selectedCategory) return false;
       if (q) {
         const hay = `${p.title} ${p.category} ${p.sellerName} ${p.area} ${p.description}`.toLowerCase();
@@ -130,20 +126,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
       }
       return true;
     });
-  }, [displayProducts, selectedCategory, searchQuery]);
+  }, [products, selectedCategory, searchQuery]);
 
   const walletBalance = wallet?.availableBalance ?? profile?.walletBalance ?? 0;
   const cartTotalQty = cart.reduce((sum, item) => sum + item.quantity, 0);
   const cartSubtotal = cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
 
   const addToCart = (product: ShopProduct) => {
-    if (product.id.startsWith('showcase-')) {
-      onNotify(
-        'Đây là sản phẩm mẫu minh họa. Hãy đăng nhập và bấm "Đăng bán sản phẩm" để đăng mặt hàng thật giao dịch qua Ví.',
-        true
-      );
-      return;
-    }
     if (product.stock <= 0) {
       onNotify('Sản phẩm này hiện đã hết hàng.', true);
       return;
@@ -395,7 +384,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
   };
 
   const handleUploadProductImage = async (file: File) => {
-    if (!user) return;
+    if (!user || !isAdminUser) {
+      onNotify('Chỉ quản trị viên mới có quyền đăng ảnh sản phẩm Shop.', true);
+      return;
+    }
     setUploadingImage(true);
     try {
       const url = await uploadImageToStorage('shop', user.uid, file);
@@ -412,6 +404,10 @@ export const ShopView: React.FC<ShopViewProps> = ({
     e.preventDefault();
     if (!user) {
       onRequireAuth();
+      return;
+    }
+    if (!isAdminUser) {
+      onNotify('Chỉ quản trị viên Shop mới có quyền đăng bán sản phẩm.', true);
       return;
     }
     if (!isAccountVerified) {
@@ -434,7 +430,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         description: sanitizeText(description, BLUEPRINT_LIMITS.shopDescMax, ''),
         area: sanitizeText(area, BLUEPRINT_LIMITS.areaMax),
         sellerUid: user.uid,
-        sellerName: sanitizeText(profile?.displayName || user.displayName || 'Cầu thủ', 80),
+        sellerName: sanitizeText(profile?.displayName || user.displayName || 'DUGball Shop', 80),
         soldCount: 0,
         isPublic: true,
         createdAt: serverTimestamp(),
@@ -443,7 +439,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
       setTitle('');
       setDescription('');
       setSellModalOpen(false);
-      onNotify('Đã đăng bán sản phẩm lên Chợ Bóng Đá!');
+      onNotify('Đã đăng sản phẩm mới lên Shop chính thức!');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Không thể đăng sản phẩm.', true);
     } finally {
@@ -452,36 +448,29 @@ export const ShopView: React.FC<ShopViewProps> = ({
   };
 
   const handleDeleteProduct = async (product: ShopProduct) => {
-    if (!user || product.id.startsWith('showcase-')) return;
-    const isSeller = product.sellerUid === user.uid;
-    if (!isSeller && !isAdminUser) return;
+    if (!user || !isAdminUser) return;
 
     setDeletingProductId(product.id);
     try {
-      if (isAdminUser && !isSeller) {
-        const token = await getIdToken();
-        if (!token) throw new Error('Vui lòng đăng nhập lại.');
-        const res = await fetch(`/api/admin/shop/products/${product.id}`, {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({}),
-        });
-        const json = (await res.json()) as { error?: string; code?: string };
-        if (!res.ok) {
-          if (res.status === 503 && json.code === 'FIRESTORE_IAM_REQUIRED') {
-            await deleteDoc(doc(db, 'shop_products', product.id));
-          } else {
-            throw new Error(json.error || 'Không thể xóa mặt hàng.');
-          }
+      const token = await getIdToken();
+      if (!token) throw new Error('Vui lòng đăng nhập lại.');
+      const res = await fetch(`/api/admin/shop/products/${product.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
+      });
+      const json = (await res.json()) as { error?: string; code?: string };
+      if (!res.ok) {
+        if (res.status === 503 && json.code === 'FIRESTORE_IAM_REQUIRED') {
+          await deleteDoc(doc(db, 'shop_products', product.id));
+        } else {
+          throw new Error(json.error || 'Không thể xóa mặt hàng.');
         }
-        onNotify(`Admin đã xóa mặt hàng "${product.title}" khỏi gian hàng.`);
-      } else {
-        await deleteDoc(doc(db, 'shop_products', product.id));
-        onNotify('Đã gỡ sản phẩm khỏi gian hàng.');
       }
+      onNotify(`Đã xóa mặt hàng "${product.title}" khỏi gian hàng.`);
       setConfirmDeleteProductId(null);
       if (selectedProduct?.id === product.id) {
         setSelectedProduct(null);
@@ -529,13 +518,13 @@ export const ShopView: React.FC<ShopViewProps> = ({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-            Gian hàng cộng đồng & Dịch vụ sân bóng
+            Gian hàng chính thức DUGball
           </p>
           <h1 className="text-3xl font-extrabold text-zinc-950 tracking-tight mt-1">
-            Shop bóng đá Football Match Hub
+            Shop bóng đá DUGball
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Mua bán giày đinh, áo đấu, găng tay thủ môn, đồ cũ và đặt dịch vụ quay highlight trận đấu bằng Ví nội bộ.
+            Mua giày đinh, áo đấu, găng tay thủ môn, phụ kiện và dịch vụ chính thức bằng Ví nội bộ hoặc PayOS VietQR.
           </p>
         </div>
 
@@ -565,20 +554,16 @@ export const ShopView: React.FC<ShopViewProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!user) {
-                onRequireAuth();
-                return;
-              }
-              setSellModalOpen(true);
-            }}
-            className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Đăng bán sản phẩm
-          </button>
+          {isAdminUser && (
+            <button
+              type="button"
+              onClick={() => setSellModalOpen(true)}
+              className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Đăng bán sản phẩm
+            </button>
+          )}
 
           <button
             type="button"
@@ -593,22 +578,6 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
       {activeTab === 'catalog' && (
         <div className="space-y-6">
-          {isShowcaseMode && (
-            <div className="p-4 bg-slate-100 border border-slate-200 rounded-xl flex flex-wrap items-center justify-between gap-3 text-xs text-slate-700">
-              <span>
-                Đang hiển thị danh mục mẫu tham khảo. Hãy nhấn <strong>Đăng bán sản phẩm</strong> để đăng mặt hàng thật và thanh toán trực tiếp qua Ví điện tử.
-              </span>
-              <button
-                type="button"
-                onClick={onOpenWallet}
-                className="font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
-              >
-                <Wallet className="w-3.5 h-3.5" />
-                Kiểm tra Ví ({formatVND(walletBalance)})
-              </button>
-            </div>
-          )}
-
           {/* Filter & Search Bar */}
           <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -618,14 +587,19 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm giày TF, áo đấu, găng thủ môn, quay phim highlight..."
+                  placeholder="Tìm giày TF, áo đấu, găng thủ môn, phụ kiện..."
                   className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-700"
                 />
               </div>
-              <div className="text-xs text-slate-600 tabular-nums">
+              <button
+                type="button"
+                onClick={onOpenWallet}
+                className="text-xs text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1.5 tabular-nums cursor-pointer"
+              >
+                <Wallet className="w-3.5 h-3.5 text-emerald-700" />
                 Số dư Ví:{' '}
                 <strong className="text-emerald-700">{formatVND(walletBalance)}</strong>
-              </div>
+              </button>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -659,12 +633,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
 
           {/* Uniform 4:3 Retail Product Grid */}
           {filteredProducts.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-2">
+            <div className="bg-white border border-slate-200 rounded-xl p-12 text-center space-y-3">
               <ShoppingBag className="w-10 h-10 text-slate-300 mx-auto" />
-              <p className="text-base font-bold text-zinc-950">Không tìm thấy sản phẩm phù hợp</p>
-              <p className="text-sm text-slate-500">
-                Thử chọn danh mục khác hoặc tự đăng bán sản phẩm đầu tiên của bạn.
+              <p className="text-base font-bold text-zinc-950">
+                {products.length === 0
+                  ? 'Shop hiện chưa có sản phẩm nào'
+                  : 'Không tìm thấy sản phẩm phù hợp'}
               </p>
+              <p className="text-sm text-slate-500 max-w-md mx-auto">
+                {products.length === 0
+                  ? isAdminUser
+                    ? 'Bạn có thể đăng sản phẩm đầu tiên lên gian hàng chính thức ngay bây giờ.'
+                    : 'Gian hàng chính thức DUGball đang cập nhật sản phẩm mới. Vui lòng quay lại sau.'
+                  : 'Thử chọn danh mục khác hoặc xóa từ khóa tìm kiếm.'}
+              </p>
+              {products.length === 0 && isAdminUser && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setSellModalOpen(true)}
+                    className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Đăng sản phẩm đầu tiên
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -718,7 +712,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           {product.stock <= 0 ? 'Hết hàng' : '+ Thêm giỏ'}
                         </button>
                       </div>
-                      {isAdminUser && !product.id.startsWith('showcase-') && (
+                      {isAdminUser && (
                         <div className="flex items-center justify-end gap-1.5 pt-1">
                           {confirmDeleteProductId === product.id ? (
                             <>
@@ -774,7 +768,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
               </button>
             </div>
           ) : (
-            <div className="grid lg:grid-cols-2 gap-6">
+            <div className={`grid gap-6 ${isAdminUser || sellerOrders.length > 0 ? 'lg:grid-cols-2' : ''}`}>
               {/* Buyer Orders */}
               <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
                 <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -832,56 +826,58 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 )}
               </div>
 
-              {/* Seller Orders */}
-              <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-                  <h2 className="text-base font-extrabold text-zinc-950">
-                    Đơn khách đặt từ tôi ({sellerOrders.length})
-                  </h2>
-                </div>
-                {sellerOrders.length === 0 ? (
-                  <div className="p-8 text-center text-sm text-slate-500">
-                    Chưa có đơn hàng mới cho các sản phẩm bạn đăng.
+              {/* Seller Orders (Admin only) */}
+              {(isAdminUser || sellerOrders.length > 0) && (
+                <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                    <h2 className="text-base font-extrabold text-zinc-950">
+                      Đơn khách đặt từ Shop ({sellerOrders.length})
+                    </h2>
                   </div>
-                ) : (
-                  <div className="divide-y divide-slate-100">
-                    {sellerOrders.map((ord) => (
-                      <div key={ord.id} className="p-4 space-y-2 text-xs">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <span className="font-mono font-bold text-zinc-950">#{ord.orderCode}</span>
-                            <p className="text-sm font-bold text-zinc-950 mt-0.5">
-                              {ord.quantity}x {ord.productTitle}
-                            </p>
-                            <p className="text-slate-600 mt-0.5">
-                              Khách: {ord.buyerName} ({ord.buyerPhone})
-                            </p>
-                            <p className="text-slate-500">Địa chỉ: {ord.shippingAddress}</p>
+                  {sellerOrders.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Chưa có đơn hàng mới cho các sản phẩm bạn đăng.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100">
+                      {sellerOrders.map((ord) => (
+                        <div key={ord.id} className="p-4 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-bold text-zinc-950">#{ord.orderCode}</span>
+                              <p className="text-sm font-bold text-zinc-950 mt-0.5">
+                                {ord.quantity}x {ord.productTitle}
+                              </p>
+                              <p className="text-slate-600 mt-0.5">
+                                Khách: {ord.buyerName} ({ord.buyerPhone})
+                              </p>
+                              <p className="text-slate-500">Địa chỉ: {ord.shippingAddress}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-sm font-extrabold text-emerald-700 tabular-nums">
+                                +{formatVND(ord.netSellerAmount)}
+                              </p>
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold uppercase text-[10px]">
+                                {ord.status}
+                              </span>
+                            </div>
                           </div>
-                          <div className="text-right shrink-0">
-                            <p className="text-sm font-extrabold text-emerald-700 tabular-nums">
-                              +{formatVND(ord.netSellerAmount)}
-                            </p>
-                            <span className="inline-block mt-1 px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-bold uppercase text-[10px]">
-                              {ord.status}
-                            </span>
-                          </div>
+                          {ord.status === 'paid' && (
+                            <button
+                              type="button"
+                              disabled={updatingOrderId === ord.id}
+                              onClick={() => void handleUpdateOrderStatus(ord.id, 'shipping')}
+                              className="px-3 py-1.5 bg-zinc-950 hover:bg-emerald-700 text-white font-semibold rounded-lg"
+                            >
+                              Xác nhận đang giao hàng
+                            </button>
+                          )}
                         </div>
-                        {ord.status === 'paid' && (
-                          <button
-                            type="button"
-                            disabled={updatingOrderId === ord.id}
-                            onClick={() => void handleUpdateOrderStatus(ord.id, 'shipping')}
-                            className="px-3 py-1.5 bg-zinc-950 hover:bg-emerald-700 text-white font-semibold rounded-lg"
-                          >
-                            Xác nhận đang giao hàng
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -934,9 +930,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                {user &&
-                (selectedProduct.sellerUid === user.uid || isAdminUser) &&
-                !selectedProduct.id.startsWith('showcase-') ? (
+                {isAdminUser ? (
                   confirmDeleteProductId === selectedProduct.id ? (
                     <div className="flex items-center gap-2">
                       <button
@@ -962,9 +956,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                       className="px-4 py-2.5 border border-red-300 text-red-700 hover:bg-red-50 text-xs font-bold rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
-                      {selectedProduct.sellerUid === user.uid
-                        ? 'Gỡ sản phẩm'
-                        : 'Xóa mặt hàng (Admin)'}
+                      Xóa mặt hàng (Admin)
                     </button>
                   )
                 ) : (
@@ -1384,8 +1376,8 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       )}
 
-      {/* Sell Product Modal */}
-      {sellModalOpen && (
+      {/* Sell Product Modal (Admin Only) */}
+      {isAdminUser && sellModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleCreateProduct}

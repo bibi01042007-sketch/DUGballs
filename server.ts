@@ -19,7 +19,6 @@ import {
 } from './src/utils/feeCalculator.ts';
 import { registerSocialRoutes } from './src/server/socialRoutes.ts';
 import { registerUploadRoutes } from './src/server/uploadRoutes.ts';
-import { attachGameRoomServer } from './src/server/gameRooms.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -7691,8 +7690,14 @@ async function startServer() {
         return;
       }
       const d = snap.data() || {};
-      if (String(d.sellerUid) !== authUser.uid && String(d.buyerUid) !== authUser.uid && !isAdmin) {
-        res.status(403).json({ error: 'Bạn không có quyền cập nhật đơn hàng này.' });
+      const isSellerOrAdmin = isAdmin || String(d.sellerUid) === authUser.uid;
+      const isBuyerOrAdmin = isAdmin || String(d.buyerUid) === authUser.uid;
+      if (status === 'shipping' && !isSellerOrAdmin) {
+        res.status(403).json({ error: 'Chỉ quản trị viên Shop mới có quyền xác nhận đang giao hàng.' });
+        return;
+      }
+      if (status === 'completed' && !isBuyerOrAdmin) {
+        res.status(403).json({ error: 'Chỉ người mua hoặc quản trị viên mới có quyền xác nhận hoàn tất đơn.' });
         return;
       }
       await orderRef.update({ status });
@@ -10284,13 +10289,27 @@ async function startServer() {
     isAdminDecodedUser,
   });
 
+  const port = Number(process.env.PORT || 3000);
+  const httpServer = createHttpServer(app);
+
   if (process.env.NODE_ENV !== 'production') {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    const viteReady = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: { middlewareMode: true, hmr: false },
+          appType: 'spa',
+        })
+      )
+      .catch((err) => {
+        console.error('Failed to initialize Vite dev middleware:', err);
+        throw err;
+      });
+
+    app.use((req, res, next) => {
+      viteReady
+        .then((vite) => vite.middlewares(req, res, next))
+        .catch(next);
     });
-    app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
@@ -10298,13 +10317,6 @@ async function startServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
-
-  const port = Number(process.env.PORT || 3000);
-  const httpServer = createHttpServer(app);
-  attachGameRoomServer(httpServer, app, {
-    adminDb,
-    requireAuth,
-  });
 
   httpServer.listen(port, '0.0.0.0', () => {
     console.log(`Football Match Hub server listening on http://0.0.0.0:${port}`);

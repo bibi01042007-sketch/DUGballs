@@ -16,13 +16,14 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useFirebase } from '../contexts/FirebaseContext';
-import { AREAS_LIST, HUB_IMAGES, SHOWCASE_SHOP_PRODUCTS, formatVND } from '../data/hubAssets';
-import { AppSection, FieldType, HubMatch, HubTeam } from '../types/football';
+import { AREAS_LIST, HUB_IMAGES, formatVND } from '../data/hubAssets';
+import { AppSection, FieldType, HubMatch, HubTeam, ShopProduct } from '../types/football';
 import { ResilientImage } from './ResilientImage';
 
 interface HomePageViewProps {
   matches: HubMatch[];
   teams: HubTeam[];
+  shopProducts: ShopProduct[];
   onNavigate: (section: AppSection) => void;
   onSearchMatches: (filters: { query: string; area: string; fieldType: FieldType | '' }) => void;
   onSelectMatch: (match: HubMatch) => void;
@@ -32,6 +33,7 @@ interface HomePageViewProps {
 export const HomePageView: React.FC<HomePageViewProps> = ({
   matches,
   teams,
+  shopProducts,
   onNavigate,
   onSearchMatches,
   onSelectMatch,
@@ -602,12 +604,12 @@ export const HomePageView: React.FC<HomePageViewProps> = ({
         </div>
       </section>
 
-      {/* 8. Community Football Shop Highlight */}
+      {/* 8. Official DUGball Football Shop Highlight */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
         <div className="flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-              Gian hàng cộng đồng & Quay highlight
+              Gian hàng chính thức DUGball
             </p>
             <h2 className="text-2xl font-extrabold text-zinc-950 tracking-tight mt-1">
               Shop bóng đá & Phụ kiện ra sân
@@ -623,30 +625,53 @@ export const HomePageView: React.FC<HomePageViewProps> = ({
           </button>
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {SHOWCASE_SHOP_PRODUCTS.map((p) => (
-            <div
-              key={p.id}
-              onClick={() => onNavigate('shop')}
-              className="bg-white border border-slate-200 hover:border-emerald-700 rounded-xl overflow-hidden cursor-pointer transition-colors"
-            >
-              <div className="aspect-[4/3] bg-zinc-900 overflow-hidden">
-                <ResilientImage
-                  src={p.imageUrl}
-                  alt={p.title}
-                  className="w-full h-full object-cover"
-                />
+        {shopProducts.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-xl p-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+                <ShoppingBag className="w-5 h-5" />
               </div>
-              <div className="p-4 space-y-1">
-                <p className="text-[11px] font-semibold text-emerald-700">{p.category}</p>
-                <h3 className="text-sm font-bold text-zinc-950 line-clamp-1">{p.title}</h3>
-                <p className="text-sm font-extrabold text-zinc-950 tabular-nums pt-1">
-                  {formatVND(p.price)}
+              <div>
+                <p className="text-sm font-bold text-zinc-950">Gian hàng chính thức đang cập nhật sản phẩm mới</p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Các sản phẩm do quản trị viên DUGball đăng bán sẽ hiển thị trực tiếp tại đây.
                 </p>
               </div>
             </div>
-          ))}
-        </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('shop')}
+              className="px-4 py-2 bg-zinc-950 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-colors shrink-0 cursor-pointer"
+            >
+              Vào Shop
+            </button>
+          </div>
+        ) : (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {shopProducts.slice(0, 4).map((p) => (
+              <div
+                key={p.id}
+                onClick={() => onNavigate('shop')}
+                className="bg-white border border-slate-200 hover:border-emerald-700 rounded-xl overflow-hidden cursor-pointer transition-colors"
+              >
+                <div className="aspect-[4/3] bg-zinc-900 overflow-hidden">
+                  <ResilientImage
+                    src={p.imageUrl || HUB_IMAGES.marketBoots}
+                    alt={p.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="p-4 space-y-1">
+                  <p className="text-[11px] font-semibold text-emerald-700">{p.category}</p>
+                  <h3 className="text-sm font-bold text-zinc-950 line-clamp-1">{p.title}</h3>
+                  <p className="text-sm font-extrabold text-zinc-950 tabular-nums pt-1">
+                    {formatVND(p.price)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

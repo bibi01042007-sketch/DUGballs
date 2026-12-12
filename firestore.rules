@@ -1390,44 +1390,31 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // /shop_products/{productId}
+    // /shop_products/{productId} (Admin-Only Publishing)
     // -------------------------------------------------------------------------
     match /shop_products/{productId} {
       allow get: if isValidId(productId) && (
         (resource != null && existing().isPublic == true) ||
-        (isSignedIn() && resource != null && existing().sellerUid == request.auth.uid) ||
         isAdmin()
       );
-      allow list: if existing().isPublic == true ||
-        (isSignedIn() && existing().sellerUid == request.auth.uid) ||
-        isAdmin();
+      allow list: if existing().isPublic == true || isAdmin();
       allow create: if isValidId(productId)
-        && isVerifiedUser()
+        && isAdmin()
         && isValidShopProduct(incoming())
         && incoming().sellerUid == request.auth.uid
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isBanned == false;
+        && incoming().updatedAt == request.time;
       allow update: if isValidId(productId)
-        && isVerifiedUser()
+        && isAdmin()
         && isValidShopProduct(incoming())
         && incoming().sellerUid == existing().sellerUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && (
-          isAdmin() ||
-          (
-            existing().sellerUid == request.auth.uid &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'category', 'condition', 'price', 'stock',
-              'imageUrl', 'description', 'area', 'isPublic', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isValidId(productId) && (
-        isAdmin() || (isVerifiedUser() && existing().sellerUid == request.auth.uid)
-      );
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'condition', 'price', 'stock',
+          'imageUrl', 'description', 'area', 'isPublic', 'updatedAt'
+        ]);
+      allow delete: if isValidId(productId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

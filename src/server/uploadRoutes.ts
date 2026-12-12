@@ -209,6 +209,13 @@ export function registerUploadRoutes(app: Express, deps: UploadRouteDeps) {
           return;
         }
         const folder = folderRaw as UploadFolder;
+        if (folder === 'shop') {
+          const isAdmin = await deps.isAdminDecodedUser(req.authUser!);
+          if (!isAdmin) {
+            res.status(403).json({ error: 'Chỉ quản trị viên mới được phép tải ảnh sản phẩm Shop.' });
+            return;
+          }
+        }
 
         const contentTypeHeader = String(req.headers['content-type'] || '')
           .split(';')[0]

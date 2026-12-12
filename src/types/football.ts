@@ -27,7 +27,6 @@ export type AppSection =
   | 'owner'
   | 'combine'
   | 'shop'
-  | 'game'
   | 'wallet'
   | 'reward'
   | 'profile'
@@ -460,12 +459,8 @@ export interface HubNotification {
     | 'payment_confirmed'
     | 'match_cancelled'
     | 'withdrawal_updated'
-    | 'game_invite'
     | 'system';
   matchId?: string;
-  roomCode?: string;
-  hostName?: string;
-  gameMode?: string;
   read: boolean;
   createdAtFormatted: string;
 }
